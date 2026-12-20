@@ -130,3 +130,31 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
 .college-editor legend{padding:0 6px;font-weight:600}.college-actions{display:flex;flex-wrap:wrap;gap:8px}
 .course-lesson{border-top:1px solid var(--border);padding:14px 0}.course-lesson summary{font-weight:600;cursor:pointer}
 .course-lesson .ui-button,.course-lesson .sub-link{margin-top:10px}.lesson-body{white-space:pre-wrap}
+
+/* Account access */
+.auth-page{min-height:100dvh;background:#efeae4;padding:0 max(24px,5vw) 48px}
+.auth-header{max-width:1200px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;min-height:78px;border-bottom:1px solid #c7c0b9}
+.auth-brand{display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;letter-spacing:-1px}.auth-brand svg{width:34px;height:34px}.auth-brand b{color:#5942a7}
+.auth-home,.auth-links a{display:inline-flex;align-items:center;gap:7px;font-size:14px;font-weight:600}.auth-home:hover,.auth-links a:hover{text-decoration:underline}
+.auth-layout{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1fr);max-width:1040px;margin:clamp(28px,5vw,76px) auto 0;border:1px solid #131315}
+.auth-identity{background:#131315;color:#efeae4;padding:clamp(26px,4vw,54px);display:flex;flex-direction:column;min-height:570px;overflow:hidden}
+.auth-kicker,.auth-identity-foot{font-size:11px;letter-spacing:.1em;font-weight:600;color:#c8bbff}.auth-kicker{display:flex;align-items:center;gap:8px}.auth-kicker span{width:9px;height:9px;background:#a08cf0}
+.auth-identity h2{font-size:clamp(39px,4.5vw,68px);line-height:.98;letter-spacing:-.065em;margin:30px 0 15px;font-weight:600}
+.auth-identity p{font-size:17px;line-height:1.5;color:#d0c9d2;max-width:350px}
+.auth-art{margin:auto -12px 0;max-height:240px;display:grid;place-items:center}.auth-art svg{width:100%;height:auto;max-height:230px}
+.auth-identity-foot{display:flex;align-items:center;gap:8px;letter-spacing:.02em;border-top:1px solid #514c52;padding-top:14px;margin-top:16px;color:#d0c9d2}
+.auth-panel{background:#f6f2ed;padding:clamp(24px,4vw,52px);min-width:0}
+.auth-tabs{display:flex;border-bottom:1px solid #c7c0b9;gap:22px;margin-bottom:25px}.auth-tabs a{font-weight:600;font-size:15px;padding:0 0 10px;color:#625e62;border-bottom:2px solid transparent;margin-bottom:-1px}.auth-tabs a[aria-current=page]{color:#131315;border-bottom-color:#8065db}
+.auth-heading{margin-bottom:22px}.auth-heading h1{font-size:clamp(32px,3.6vw,52px);letter-spacing:-.06em;line-height:1.05;font-weight:600;margin:7px 0}.auth-heading p,.auth-message{font-size:15px;color:#625e62}
+.google-button,.google-unavailable,.auth-submit{display:flex;justify-content:center;align-items:center;gap:10px;min-height:45px;width:100%;font-size:15px;font-weight:600}
+.google-button,.google-unavailable{border:1px solid #b9b1aa;background:#fff;color:#131315}.google-button:hover{border-color:#5942a7;background:#f2edff}.google-unavailable{color:#625e62;font-size:13px;background:transparent}
+.google-button svg,.google-unavailable svg{width:20px;height:20px}
+.auth-divider{display:flex;align-items:center;gap:12px;margin:18px 0;color:#625e62;font-size:12px}.auth-divider:before,.auth-divider:after{content:"";height:1px;background:#c7c0b9;flex:1}
+.auth-form{display:grid;gap:15px}.auth-form>label{display:grid;gap:5px;font-weight:600;font-size:14px}
+.auth-form input:not([type=checkbox]):not([type=hidden]){width:100%;min-height:44px;padding:10px 12px;background:#fff;border:1px solid #b9b1aa;color:#131315;border-radius:0}
+.auth-consents{display:grid;gap:10px}.auth-form .auth-check{display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.4;font-weight:500}
+.auth-check input{appearance:auto;width:18px;height:18px;flex:0 0 18px;margin:2px 0 0;accent-color:#5942a7}
+.auth-consents small{font-size:12px;color:#625e62;line-height:1.4}
+.auth-submit{background:#131315;border:1px solid #131315;color:#efeae4;cursor:pointer}.auth-submit:hover{background:#393043}.auth-links{margin-top:15px}.auth-error{color:#9b3030;margin:12px 0;font-size:14px}
+@media(max-width:760px){.auth-page{padding:0 16px 24px}.auth-header{min-height:62px}.auth-layout{grid-template-columns:1fr;margin-top:20px}.auth-identity{min-height:0;padding:22px}.auth-identity h2{font-size:35px;margin:10px 0 5px}.auth-identity p{font-size:14px;max-width:none}.auth-art,.auth-identity-foot{display:none}.auth-panel{padding:22px}.auth-heading h1{font-size:36px}}
+@media(prefers-reduced-motion:reduce){.auth-page *{transition:none!important;animation:none!important}}
