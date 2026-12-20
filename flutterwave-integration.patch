@@ -1,0 +1,628 @@
+diff --git a/net-naira-app/.env.example b/net-naira-app/.env.example
+index 302ac95..db373eb 100644
+--- a/net-naira-app/.env.example
++++ b/net-naira-app/.env.example
+@@ -8,3 +8,15 @@ ADMIN_SESSION_SECRET=
+ # Optional Google SSO configuration
+ APP_URL=http://127.0.0.1:3000
+ SSO_PROVIDERS=google
++
++# --- Flutterwave payments (Standard NGN 2,500 / Premium NGN 5,000) ---
++# All server-only. Never prefix with NEXT_PUBLIC_. Use TEST keys until you go live.
++# Flutterwave dashboard > Settings > API Keys (Secret key, starts FLWSECK_TEST- or FLWSECK-)
++FLW_SECRET_KEY=
++# A random string you invent (e.g. `openssl rand -hex 32`). Enter the SAME value in the dashboard
++# under Settings > Webhooks > "Secret hash".
++FLW_SECRET_HASH=
++# Supabase > Project Settings > API > service_role key. Used ONLY by lib/payments.ts to call the
++# payment functions from migration 005 (it cannot be reached from the browser).
++SUPABASE_SERVICE_ROLE_KEY=
++# APP_URL (above) must be the public HTTPS origin in production: it builds the payment return URL.
+diff --git a/net-naira-app/README.md b/net-naira-app/README.md
+index d4daf34..f6e0164 100644
+--- a/net-naira-app/README.md
++++ b/net-naira-app/README.md
+@@ -60,7 +60,7 @@ The application uses a consistent sidebar, restrained surfaces, compact tables,
+ 5. Restart the app. Sign in with Google, complete the consent form, then test the referral link and opt-in rankings with two verified accounts. Google and Supabase credentials remain in their respective private configuration.
+ 6. Configure the email templates and SMTP as described above if email/password sign-in is also enabled.
+ 
+-The network migration adds private invitation codes, verified registration attribution and opt-in rankings. Recognition has no cash value. The performance ranking currently scores risk recognition and scenario completion out of 55. Additional assessment categories remain unscored. No paid membership or payment processing is enabled.
++The network migration adds private invitation codes, verified registration attribution and opt-in rankings. Recognition has no cash value. The performance ranking currently scores risk recognition and scenario completion out of 55. Additional assessment categories remain unscored. Paid plans are described under Flutterwave payments below.
+ 
+ Micro-interactions respect the system reduced-motion preference. The account count, geometric reveal, progress bar and navigation transitions use short animations.
+ 
+@@ -68,7 +68,7 @@ Micro-interactions respect the system reduced-motion preference. The account cou
+ 
+ Participant and administrator overviews include contextual, keyboard-accessible walkthroughs. Use the replay button on an overview or the participant Settings and Help links. Local previews remember the status on the device. For connected accounts, apply `supabase/migrations/003_onboarding.sql` after 001 and 002 to store status per user and audience.
+ 
+-The current application remains an educational simulation. It does not collect payments, manage paid courses, calculate recruitment compensation or execute transfers.
++The application remains an educational simulation. Points have no cash value. The only payments are optional Standard and Premium learning-access plans (see Flutterwave payments below). It does not manage paid courses, calculate recruitment compensation or execute transfers.
+ 
+ ## Free College catalogue
+ 
+@@ -76,4 +76,22 @@ Apply `supabase/migrations/004_education.sql` after migrations 001–003. It cre
+ 
+ Uploads accept JPEG, PNG, WebP, PDF and MP4 files up to 20 MB. Storage access is governed by database policies and short-lived signed URLs. Test uploads, enrolment, access denial and lesson completion in a staging Supabase project before use.
+ 
+-Paid checkout, instructor earnings, ambassador compensation, refunds and transfers are not implemented.
++Instructor earnings, ambassador compensation, refunds and transfers are not implemented.
++
++## Flutterwave payments
++
++Standard (₦2,500) and Premium (₦5,000) learning access is paid through Flutterwave hosted checkout.
++
++**Why not the two fixed payment links?** A static link cannot carry the participant's identity or a unique reference, so a payment could only be matched by the email typed at checkout. The app instead creates a checkout per attempt through Flutterwave's API (`POST /v3/payments`) with a unique `tx_ref`, keeping the same two prices.
++
++**Flow.** Plan buttons (landing page and My Account) go to `/pay/Standard` or `/pay/Premium` → a `pending` row is created in `payments` (price taken from `payment_plans`) → the participant pays on Flutterwave → Flutterwave redirects to `/payments/callback` and also calls `/api/webhooks/flutterwave`. Both re-verify the reference with Flutterwave's API (`verify_by_reference`) and call `record_payment_result`, which checks amount and currency, is idempotent, and only then raises `simulation_accounts.tier_id`. Query-string values and webhook bodies are never trusted. A pending payment is also re-checked when the account page polls `/api/payments?ref=`.
++
++**States.** `pending` (created, or paid but not yet confirmed) → `successful` (verified, plan activated) / `failed` / `cancelled`. A failed or cancelled payment can still become `successful` if Flutterwave later verifies it (the customer retried on the same checkout). `successful` is final. An amount or currency mismatch is marked `failed` with a note for manual review and never activates a plan. Plans never downgrade.
++
++**Setup.**
++1. Run `supabase/migrations/005_payments.sql` after 001–004.
++2. Set `FLW_SECRET_KEY`, `FLW_SECRET_HASH`, `SUPABASE_SERVICE_ROLE_KEY` and a correct `APP_URL` (see `.env.example`). The service-role key is server-only and is used only to call the three payment functions, which are executable by `service_role` alone. Do not expose it elsewhere.
++3. In Flutterwave Dashboard → Settings → Webhooks, set the URL to `https://YOUR_DOMAIN/api/webhooks/flutterwave` and the Secret hash to your `FLW_SECRET_HASH`. Enable at least charge events.
++4. Test with Flutterwave test keys and test cards first, then switch to live keys.
++
++Transaction history is in `public.payments`; verification and webhook activity in `public.payment_events` (service role only). Payment records are kept (with `user_id` set to null) if a participant deletes their account.
+diff --git a/net-naira-app/app/api/payments/route.ts b/net-naira-app/app/api/payments/route.ts
+new file mode 100644
+index 0000000..f8cd542
+--- /dev/null
++++ b/net-naira-app/app/api/payments/route.ts
+@@ -0,0 +1,41 @@
++import {headers} from 'next/headers';
++import {accessToken,clearTokens,currentUser,live,rest} from '../../../lib/supabase';
++import {CheckoutError,isPlan,paymentsConfigured,reconcile,startCheckout} from '../../../lib/payments';
++export const dynamic='force-dynamic';
++type User={id:string;email?:string;user_metadata?:Record<string,unknown>};
++async function signedIn(){
++  const token=await accessToken(true);if(!token)return null;
++  const user=await currentUser(token) as User|null;
++  if(!user){await clearTokens();return null}
++  return {token,user};
++}
++const cols='id,plan_id,tx_ref,amount,currency,status,failure_reason,created_at,verified_at,activated_at';
++/** GET /api/payments            -> payment history for the signed-in participant.
++ *  GET /api/payments?ref=TX_REF -> same, after re-verifying that pending payment with Flutterwave. */
++export async function GET(request:Request){
++  if(!live())return Response.json({live:false,enabled:false});
++  const auth=await signedIn();if(!auth)return Response.json({error:'Sign in required'},{status:401});
++  try{
++    const ref=new URL(request.url).searchParams.get('ref');
++    if(ref&&paymentsConfigured()){
++      const mine=await rest('payments?select=status&tx_ref=eq.'+encodeURIComponent(ref)+'&user_id=eq.'+auth.user.id,auth.token);
++      if(mine[0]?.status==='pending')await reconcile(ref,'poll').catch(()=>{});
++    }
++    const payments=await rest('payments?select='+cols+'&user_id=eq.'+auth.user.id+'&order=created_at.desc&limit=8',auth.token);
++    return Response.json({live:true,enabled:paymentsConfigured(),payments});
++  }catch{return Response.json({error:'Unable to load payments'},{status:500})}
++}
++/** POST {plan:'Standard'|'Premium'} -> {link}. Price is decided by the database, never the browser. */
++export async function POST(request:Request){
++  const h=await headers(),origin=h.get('origin');
++  if(!origin||origin!==new URL(request.url).origin)return Response.json({error:'Invalid origin'},{status:403});
++  if(!live())return Response.json({error:'Payments need the connected database'},{status:503});
++  const auth=await signedIn();if(!auth)return Response.json({error:'Sign in required'},{status:401});
++  const body=await request.json().catch(()=>null);
++  if(!isPlan(body?.plan))return Response.json({error:'Invalid plan'},{status:400});
++  try{const {link,txRef}=await startCheckout(auth.user,body.plan,origin);return Response.json({link,reference:txRef})}
++  catch(e){
++    if(e instanceof CheckoutError)return Response.json({error:e.message},{status:e.status});
++    return Response.json({error:'Unable to start payment'},{status:500});
++  }
++}
+diff --git a/net-naira-app/app/api/runtime/route.ts b/net-naira-app/app/api/runtime/route.ts
+index f2eec65..a97a6c0 100644
+--- a/net-naira-app/app/api/runtime/route.ts
++++ b/net-naira-app/app/api/runtime/route.ts
+@@ -1,3 +1,4 @@
+ import {live} from '../../../lib/supabase';
++import {paymentsConfigured} from '../../../lib/payments';
+ export const dynamic='force-dynamic';
+-export async function GET(){return Response.json({live:live()},{headers:{'Cache-Control':'no-store'}})}
++export async function GET(){return Response.json({live:live(),payments:paymentsConfigured()},{headers:{'Cache-Control':'no-store'}})}
+diff --git a/net-naira-app/app/api/webhooks/flutterwave/route.ts b/net-naira-app/app/api/webhooks/flutterwave/route.ts
+new file mode 100644
+index 0000000..4bad12a
+--- /dev/null
++++ b/net-naira-app/app/api/webhooks/flutterwave/route.ts
+@@ -0,0 +1,23 @@
++import {logWebhook,paymentsConfigured,reconcile,webhookAuthentic} from '../../../../lib/payments';
++export const dynamic='force-dynamic';
++/**
++ * Flutterwave webhook. Set this URL in the Flutterwave dashboard (Settings > Webhooks) together with
++ * a secret hash that matches FLW_SECRET_HASH. The payload is never trusted for the outcome: it only
++ * tells us which reference to re-verify through the Flutterwave API.
++ * 401 = bad signature, 500 = temporary failure (Flutterwave retries), 200 = handled or ignorable.
++ */
++export async function POST(request:Request){
++  const raw=await request.text();
++  if(!webhookAuthentic(request.headers,raw))return new Response('Unauthorized',{status:401});
++  if(!paymentsConfigured())return new Response('Not configured',{status:503});
++  let body:{event?:string;type?:string;data?:{id?:number;tx_ref?:string;status?:string}};
++  try{body=JSON.parse(raw)}catch{return new Response('Bad request',{status:400})}
++  const txRef=body.data?.tx_ref;
++  const event=String(body.event||body.type||'unknown');
++  if(!txRef||!event.toLowerCase().startsWith('charge'))return new Response('Ignored',{status:200});
++  try{
++    const out=await reconcile(txRef,'webhook');
++    await logWebhook(txRef,event,out.result,{id:body.data?.id,reported:body.data?.status,verified:out.status});
++    return new Response('OK',{status:200});
++  }catch{return new Response('Temporary failure',{status:500})}
++}
+diff --git a/net-naira-app/app/globals.css b/net-naira-app/app/globals.css
+index a1156f2..05357b0 100644
+--- a/net-naira-app/app/globals.css
++++ b/net-naira-app/app/globals.css
+@@ -130,3 +130,7 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
+ .college-editor legend{padding:0 6px;font-weight:600}.college-actions{display:flex;flex-wrap:wrap;gap:8px}
+ .course-lesson{border-top:1px solid var(--border);padding:14px 0}.course-lesson summary{font-weight:600;cursor:pointer}
+ .course-lesson .ui-button,.course-lesson .sub-link{margin-top:10px}.lesson-body{white-space:pre-wrap}
++
++.membership-grid article .ui-button,.membership-grid article .category-badge{margin-top:12px;align-self:flex-start}.membership-grid article .ui-button:disabled{opacity:.55;cursor:not-allowed}
++.payment-banner{border:1px solid var(--border);border-left:3px solid var(--accent-dark);background:var(--surface);padding:12px 14px;margin:14px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
++.payment-history{margin-top:18px}.payment-history .editorial-row>span:last-child{text-align:right}
+diff --git a/net-naira-app/app/pay/[plan]/route.ts b/net-naira-app/app/pay/[plan]/route.ts
+new file mode 100644
+index 0000000..504378f
+--- /dev/null
++++ b/net-naira-app/app/pay/[plan]/route.ts
+@@ -0,0 +1,29 @@
++import {NextRequest,NextResponse} from 'next/server';
++import {accessToken,clearTokens,currentUser,live} from '../../../lib/supabase';
++import {CheckoutError,appOrigin,isPlan,startCheckout} from '../../../lib/payments';
++export const dynamic='force-dynamic';
++/**
++ * Entry point for plan buttons (landing page and workspace): /pay/Standard or /pay/Premium.
++ * Signed in -> straight to the correct Flutterwave checkout. Signed out -> sign in first, then resume.
++ */
++export async function GET(req:NextRequest,{params}:{params:Promise<{plan:string}>}){
++  const {plan}=await params,origin=appOrigin(req.nextUrl.origin);
++  if(!live()||!isPlan(plan))return NextResponse.redirect(new URL('/',origin));
++  const token=await accessToken(true);
++  const user=token?await currentUser(token) as {id:string;email?:string;user_metadata?:Record<string,unknown>}|null:null;
++  const secure=new URL(origin).protocol==='https:';
++  if(!token||!user){
++    if(token)await clearTokens();
++    const r=NextResponse.redirect(new URL('/auth?mode=login',origin));
++    r.cookies.set('nn_plan',plan,{httpOnly:true,secure,sameSite:'lax',path:'/',maxAge:3600});return r;
++  }
++  try{
++    const {link}=await startCheckout(user,plan,origin);
++    const r=NextResponse.redirect(link);r.cookies.delete('nn_plan');return r;
++  }catch(e){
++    const dest=new URL('/workspace/account',origin);
++    dest.searchParams.set('payment','error');
++    dest.searchParams.set('reason',String(e instanceof CheckoutError?e.status:500));
++    const r=NextResponse.redirect(dest);r.cookies.delete('nn_plan');return r;
++  }
++}
+diff --git a/net-naira-app/app/payments/callback/route.ts b/net-naira-app/app/payments/callback/route.ts
+new file mode 100644
+index 0000000..54028e4
+--- /dev/null
++++ b/net-naira-app/app/payments/callback/route.ts
+@@ -0,0 +1,17 @@
++import {NextRequest,NextResponse} from 'next/server';
++import {appOrigin,reconcile} from '../../../lib/payments';
++export const dynamic='force-dynamic';
++/**
++ * Flutterwave sends the customer here after checkout (?status=&tx_ref=&transaction_id=).
++ * Those query values are only hints: we re-verify the reference with Flutterwave before showing a result.
++ */
++export async function GET(req:NextRequest){
++  const origin=appOrigin(req.nextUrl.origin),q=req.nextUrl.searchParams;
++  const ref=q.get('tx_ref')||'',hint=q.get('status')==='cancelled'?'cancelled' as const:undefined;
++  let status='pending';
++  try{status=(await reconcile(ref,'callback',hint)).status}catch{status='pending'}
++  const dest=new URL('/workspace/account',origin);
++  dest.searchParams.set('payment',status);
++  if(/^NN-[A-Z]{3}-[0-9a-f-]{36}$/i.test(ref))dest.searchParams.set('ref',ref);
++  return NextResponse.redirect(dest);
++}
+diff --git a/net-naira-app/app/workspace/[section]/page.tsx b/net-naira-app/app/workspace/[section]/page.tsx
+index ee6228e..06badbf 100644
+--- a/net-naira-app/app/workspace/[section]/page.tsx
++++ b/net-naira-app/app/workspace/[section]/page.tsx
+@@ -1,8 +1,12 @@
+-import { notFound } from 'next/navigation';
++import { notFound, redirect } from 'next/navigation';
++import { cookies } from 'next/headers';
+ import Workspace from '../../../components/workspace';
+ const sections=['overview','account','activity','scenarios','referrals','rankings','community','learn','college','reports','settings','help'];
+ export default async function Section({params}:{params:Promise<{section:string}>}){
+   const {section}=await params;
+   if(!sections.includes(section))notFound();
++  // A plan chosen on the landing page before signing in resumes here (the /pay route clears the cookie).
++  const plan=(await cookies()).get('nn_plan')?.value;
++  if(section==='overview'&&(plan==='Standard'||plan==='Premium'))redirect('/pay/'+plan);
+   return <Workspace section={section}/>;
+ }
+diff --git a/net-naira-app/components/editorial.tsx b/net-naira-app/components/editorial.tsx
+index 1a5ebb8..ce69261 100644
+--- a/net-naira-app/components/editorial.tsx
++++ b/net-naira-app/components/editorial.tsx
+@@ -31,8 +31,69 @@ export function EditorialOverview({s}:{s:Session}){
+  <section className="editorial-block"><span className="eyeline">05 / RECENT ACTIVITY</span>{s.events.length?s.events.slice(0,4).map(e=><div className="editorial-row" key={e.id}><span>{e.description}<small>{formatDate(e.date)} · Fictional event</small></span><strong>+{e.points} pts</strong></div>):<p>No learning activity yet.</p>}<Link href="/workspace/activity">View activity ledger <ArrowRight size={15}/></Link></section>
+  </div>
+ }
+-export function Memberships(){
+- return <section className="editorial-block membership-block"><span className="eyeline">LEARNING ACCESS</span><h2>Membership levels</h2><div className="membership-grid">{[['Starter','Free','1×'],['Standard','₦2,500','2×'],['Premium','₦5,000','3×']].map(([name,price,factor])=><article key={name}><small>{factor} scoring factor</small><h3>{name}</h3><strong>{price}</strong></article>)}</div><p>Prices describe educational access. Scoring factors have no cash value. Paid activation is not configured.</p></section>
++type PayStatus='pending'|'successful'|'failed'|'cancelled';
++type PaymentRow={id:string;plan_id:string;tx_ref:string;amount:number;status:PayStatus;failure_reason:string|null;created_at:string};
++type PaymentsInfo={live:boolean;enabled:boolean;payments:PaymentRow[]};
++const rank:Record<string,number>={Starter:1,Standard:2,Premium:3};
++const naira=(n:number)=>'\u20A6'+new Intl.NumberFormat('en-NG').format(n);
++const payLabel:Record<PayStatus,string>={pending:'Awaiting confirmation',successful:'Successful',failed:'Failed',cancelled:'Cancelled'};
++const payBanner:Record<string,string>={
++ successful:'Payment verified. Your learning access has been upgraded.',
++ pending:'We are confirming your payment with Flutterwave. This usually takes under a minute. Please do not pay again.',
++ failed:'The payment did not go through, so your plan has not changed. You can try again.',
++ cancelled:'Payment cancelled. Your plan has not changed.',
++ '409':'This plan is already included in your account, or your enrolment is not complete.',
++ '429':'There are too many pending payments. Please wait a little before trying again.',
++ error:'We could not start the payment. Please try again.'
++};
++export function Memberships({tier='Starter'}:{tier?:string}){
++ const [info,setInfo]=useState<PaymentsInfo|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[banner,setBanner]=useState(''),[watch,setWatch]=useState('');
++ async function load(ref?:string){
++  try{
++   const r=await fetch('/api/payments'+(ref?'?ref='+encodeURIComponent(ref):''),{cache:'no-store'});
++   if(!r.ok)throw Error();const data=await r.json() as PaymentsInfo;setInfo(data);return data;
++  }catch{setError('Payment history could not be loaded.');return null}
++ }
++ useEffect(()=>{
++  const q=new URLSearchParams(window.location.search),result=q.get('payment'),ref=q.get('ref')||'';
++  if(result){
++   setBanner(result==='error'?(payBanner[q.get('reason')||'']||payBanner.error):payBanner[result]||'');
++   if(result==='pending'&&ref)setWatch(ref);
++   window.history.replaceState(null,'',window.location.pathname);
++  }
++  void load();
++ },[]);
++ useEffect(()=>{
++  if(!watch)return;
++  let tries=0;const id=window.setInterval(async()=>{
++   tries++;const data=await load(watch),row=data?.payments.find(p=>p.tx_ref===watch);
++   if(row&&row.status!=='pending'){
++    window.clearInterval(id);setWatch('');
++    if(row.status==='successful')window.location.reload();else setBanner(payBanner[row.status]);
++   }else if(tries>=12){window.clearInterval(id);setWatch('')}
++  },5000);
++  return()=>window.clearInterval(id);
++ },[watch]);
++ async function buy(plan:string){
++  setBusy(plan);setError('');
++  try{
++   const r=await fetch('/api/payments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan})}),data=await r.json();
++   if(!r.ok||!data.link)throw Error(data.error||'Payment could not be started');
++   window.location.assign(data.link);
++  }catch(e){setError(e instanceof Error?e.message:'Payment could not be started');setBusy('')}
++ }
++ const enabled=Boolean(info?.live&&info.enabled),latest=info?.payments.find(p=>p.status==='pending');
++ return <section className="editorial-block membership-block"><span className="eyeline">LEARNING ACCESS</span><h2>Membership levels</h2>
++  {banner&&<p className="payment-banner" role="status">{banner}</p>}
++  <div className="membership-grid">{[['Starter','Free','1\u00D7'],['Standard',naira(2500),'2\u00D7'],['Premium',naira(5000),'3\u00D7']].map(([name,price,factor])=><article key={name}><small>{factor} scoring factor</small><h3>{name}</h3><strong>{price}</strong>
++   {name!=='Starter'&&(rank[tier]>=rank[name]?<span className="category-badge">{tier===name?'Current plan':'Included'}</span>
++    :<button className="ui-button" disabled={!enabled||Boolean(busy)} onClick={()=>buy(name)}>{busy===name?'Opening checkout\u2026':'Activate '+name}</button>)}</article>)}</div>
++  {error&&<p className="error-state" role="alert">{error}</p>}
++  {info&&!enabled&&<p>Paid activation is available once you are signed in to a connected account with payments configured.</p>}
++  <p>Prices describe educational access and are paid securely through Flutterwave. Scoring factors have no cash value. A plan activates only after the payment has been verified.</p>
++  {latest&&<p className="payment-banner" role="status">A payment is awaiting confirmation. <button className="ui-button" onClick={()=>{setBanner('');void load(latest.tx_ref)}}>Check status</button></p>}
++  {info&&info.payments.length>0&&<div className="payment-history"><span className="eyeline">PAYMENT HISTORY</span>{info.payments.map(p=><div className="editorial-row" key={p.id}><span>{p.plan_id} membership<small>{formatDate(p.created_at)} · {p.tx_ref.slice(0,12)}</small></span><span><strong>{naira(Number(p.amount))}</strong><small>{payLabel[p.status]}</small></span></div>)}</div>}
++ </section>
+ }
+ type NetworkData={code:string;visible:boolean;verified:number;active:number;history:string[]};
+ type RankingData={performance:{name:string;score:number}[];network:{name:string;verified:number}[]};
+diff --git a/net-naira-app/components/workspace.tsx b/net-naira-app/components/workspace.tsx
+index 0517543..80a9a6f 100644
+--- a/net-naira-app/components/workspace.tsx
++++ b/net-naira-app/components/workspace.tsx
+@@ -73,7 +73,7 @@ function Overview({s}:{s:Session}){
+     <div className="context-line"><Clock size={15}/> {s.events[0]?'Last activity '+formatDate(s.events[0].date):'No activity recorded yet'}</div>
+   </>
+ }
+-function Account({s}:{s:Session}){return <><Memberships/><Panel title="Account details" action={<Badge>Active</Badge>}><dl className="detail-list account-details"><div><dt>Participant</dt><dd>{s.name}</dd></div><div><dt>Simulation ID</dt><dd>{s.accountId||'NN-LOCAL-001'}</dd></div><div><dt>Account tier</dt><dd>{s.tier||'Starter'} · {({Starter:1,Standard:2,Premium:3} as Record<string,number>)[s.tier||'Starter']||1}×</dd></div><div><dt>Fictional balance</dt><dd>{points(balance(s))}</dd></div><div><dt>Created</dt><dd>{formatDate(s.created)}</dd></div></dl></Panel><Panel title="Account history"><ActivityTable events={s.events} compact/></Panel></>}
++function Account({s}:{s:Session}){return <><Memberships tier={s.tier}/><Panel title="Account details" action={<Badge>Active</Badge>}><dl className="detail-list account-details"><div><dt>Participant</dt><dd>{s.name}</dd></div><div><dt>Simulation ID</dt><dd>{s.accountId||'NN-LOCAL-001'}</dd></div><div><dt>Account tier</dt><dd>{s.tier||'Starter'} · {({Starter:1,Standard:2,Premium:3} as Record<string,number>)[s.tier||'Starter']||1}×</dd></div><div><dt>Fictional balance</dt><dd>{points(balance(s))}</dd></div><div><dt>Created</dt><dd>{formatDate(s.created)}</dd></div></dl></Panel><Panel title="Account history"><ActivityTable events={s.events} compact/></Panel></>}
+ function ScenarioRoom({s,onComplete}:{s:Session;onComplete:(i:number,c:number)=>void}){
+   const [index,setIndex]=useState(()=>{const next=scenarios.findIndex((_,i)=>!s.responses.some(r=>r.scenario===i));return next<0?0:next}),[choice,setChoice]=useState<number|null>(null);
+   const [enabled,setEnabled]=useState([true,true,true,true]);
+diff --git a/net-naira-app/lib/payments.ts b/net-naira-app/lib/payments.ts
+new file mode 100644
+index 0000000..ef2adb5
+--- /dev/null
++++ b/net-naira-app/lib/payments.ts
+@@ -0,0 +1,113 @@
++import 'server-only';
++import {createHmac,randomUUID,timingSafeEqual} from 'node:crypto';
++import {live} from './supabase';
++
++export type Plan='Standard'|'Premium';
++export type PayState='pending'|'successful'|'failed'|'cancelled';
++export const plans:Plan[]=['Standard','Premium'];
++export const isPlan=(v:unknown):v is Plan=>typeof v==='string'&&(plans as string[]).includes(v);
++const FLW='https://api.flutterwave.com/v3';
++
++/** Checkout needs the Flutterwave secret key and the Supabase service-role key (server-only). */
++export const paymentsConfigured=()=>Boolean(live()&&process.env.FLW_SECRET_KEY&&process.env.SUPABASE_SERVICE_ROLE_KEY);
++
++// Service-role access is limited to the payment RPCs defined in migration 005.
++async function rpc<T>(fn:string,body:unknown):Promise<T>{
++  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
++  if(!key||!process.env.SUPABASE_URL)throw new Error('Payments backend is not configured');
++  const r=await fetch(process.env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{
++    method:'POST',cache:'no-store',body:JSON.stringify(body),
++    headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'}
++  });
++  if(!r.ok){const t=await r.text().catch(()=>'');throw new Error('rpc '+fn+' failed: '+t.slice(0,200))}
++  const text=await r.text();return (text?JSON.parse(text):null) as T;
++}
++const logEvent=(txRef:string|null,source:'webhook'|'callback'|'poll'|'checkout',type:string,outcome:string,payload:unknown)=>
++  rpc('log_payment_event',{p_tx_ref:txRef,p_source:source,p_type:type,p_outcome:outcome,p_payload:payload??null}).catch(()=>{});
++
++async function flw(path:string,init:RequestInit={}){
++  const key=process.env.FLW_SECRET_KEY;if(!key)throw new Error('Flutterwave is not configured');
++  const r=await fetch(FLW+path,{...init,cache:'no-store',signal:AbortSignal.timeout(15000),
++    headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',...init.headers}});
++  const json=await r.json().catch(()=>null) as {status?:string;message?:string;data?:Record<string,unknown>}|null;
++  return {ok:r.ok,json};
++}
++
++export const appOrigin=(fallback:string)=>(process.env.APP_URL||fallback).replace(/\/$/,'');
++
++/** Creates a pending payment row, then a Flutterwave hosted checkout for it. Returns the checkout URL. */
++export async function startCheckout(user:{id:string;email?:string;user_metadata?:Record<string,unknown>},plan:Plan,origin:string){
++  if(!paymentsConfigured())throw new CheckoutError('Payments are not configured',503);
++  if(!user.email)throw new CheckoutError('Your account needs an email address to pay',400);
++  const txRef='NN-'+plan.slice(0,3).toUpperCase()+'-'+randomUUID();
++  let created:{amount:number;currency:string};
++  try{created=await rpc('create_payment',{p_user:user.id,p_plan:plan,p_tx_ref:txRef})}
++  catch(e){
++    const m=e instanceof Error?e.message:'';
++    if(m.includes('already included'))throw new CheckoutError('Your account already includes this plan',409);
++    if(m.includes('Too many'))throw new CheckoutError('Too many pending payments. Please wait before trying again',429);
++    if(m.includes('Enrolment'))throw new CheckoutError('Complete your enrolment before paying',409);
++    throw new CheckoutError('Unable to start payment',500);
++  }
++  const name=typeof user.user_metadata?.display_name==='string'?user.user_metadata.display_name:'NET NAIRA participant';
++  const {ok,json}=await flw('/payments',{method:'POST',body:JSON.stringify({
++    tx_ref:txRef,amount:created.amount,currency:created.currency,
++    redirect_url:appOrigin(origin)+'/payments/callback',
++    payment_options:'card,banktransfer,ussd',
++    customer:{email:user.email,name},
++    customizations:{title:'NET NAIRA',description:plan+' membership - educational learning access'},
++    meta:{user_id:user.id,plan}
++  })}).catch(()=>({ok:false,json:null}));
++  const link=json?.data?.link;
++  if(!ok||json?.status!=='success'||typeof link!=='string'||!link.startsWith('https://')){
++    await rpc('record_payment_result',{p_tx_ref:txRef,p_status:'failed',p_provider_id:null,p_provider_ref:null,p_amount:null,p_currency:null,p_method:null,p_reason:'Checkout could not be created'}).catch(()=>{});
++    await logEvent(txRef,'checkout','create','error',{http_ok:ok,message:json?.message});
++    throw new CheckoutError('Flutterwave checkout is unavailable. Please try again',502);
++  }
++  await logEvent(txRef,'checkout','create','created',{plan,amount:created.amount});
++  return {link,txRef};
++}
++export class CheckoutError extends Error{constructor(message:string,public status:number){super(message)}}
++
++type Verified={state:PayState;id?:number;ref?:string;amount?:number;currency?:string;method?:string;reason?:string};
++/** Asks Flutterwave (not the browser, not the webhook body) what really happened to this reference. */
++async function verifyByReference(txRef:string):Promise<Verified>{
++  const {ok,json}=await flw('/transactions/verify_by_reference?tx_ref='+encodeURIComponent(txRef));
++  const d=json?.data as Record<string,unknown>|undefined;
++  // "No transaction found" means the customer has not attempted payment yet: still pending.
++  if(!ok||json?.status!=='success'||!d||d.tx_ref!==txRef)return {state:'pending'};
++  const status=String(d.status||'').toLowerCase();
++  const base={id:typeof d.id==='number'?d.id:undefined,ref:typeof d.flw_ref==='string'?d.flw_ref:undefined,
++    amount:Number(d.amount),currency:String(d.currency||''),method:typeof d.payment_type==='string'?d.payment_type:undefined};
++  if(status==='successful'||status==='completed')return {...base,state:'successful'};
++  if(status==='failed')return {...base,state:'failed',reason:String(d.processor_response||'Payment failed').slice(0,200)};
++  return {state:'pending'};
++}
++
++export type Outcome={status:PayState;result:string;plan?:string};
++/**
++ * Single entry point for callback, webhook and polling. Verifies with Flutterwave, then lets the
++ * database apply the result idempotently. A hint of 'cancelled' is only honoured while nothing was paid.
++ */
++export async function reconcile(txRef:string,source:'webhook'|'callback'|'poll',hint?:'cancelled'):Promise<Outcome>{
++  if(!/^NN-[A-Z]{3}-[0-9a-f-]{36}$/i.test(txRef))return {status:'pending',result:'invalid_reference'};
++  const v=await verifyByReference(txRef);
++  let state:PayState=v.state;
++  if(state==='pending'&&hint==='cancelled')state='cancelled';
++  if(state==='pending'){await logEvent(txRef,source,'verify','pending',null);return {status:'pending',result:'pending'}}
++  const out=await rpc<{result:string;status:PayState;plan?:string}>('record_payment_result',{
++    p_tx_ref:txRef,p_status:state,p_provider_id:v.id??null,p_provider_ref:v.ref??null,
++    p_amount:v.amount??null,p_currency:v.currency??null,p_method:v.method??null,p_reason:v.reason??(state==='cancelled'?'Cancelled by customer':null)});
++  await logEvent(txRef,source,'verify',out.result,{state,flw_id:v.id,amount:v.amount,currency:v.currency});
++  return {status:out.status??state,result:out.result,plan:out.plan};
++}
++
++/** Accepts Flutterwave's `verif-hash` (static secret hash) or its HMAC `flutterwave-signature`. */
++export function webhookAuthentic(headers:Headers,rawBody:string){
++  const secret=process.env.FLW_SECRET_HASH;if(!secret)return false;
++  const eq=(a:string,b:string)=>{const x=Buffer.from(a),y=Buffer.from(b);return x.length===y.length&&timingSafeEqual(x,y)};
++  const hash=headers.get('verif-hash');if(hash&&eq(hash,secret))return true;
++  const sig=headers.get('flutterwave-signature');
++  return Boolean(sig&&eq(sig,createHmac('sha256',secret).update(rawBody).digest('base64')));
++}
++export const logWebhook=(txRef:string|null,type:string,outcome:string,payload:unknown)=>logEvent(txRef,'webhook',type,outcome,payload);
+diff --git a/net-naira-app/public/landing/landing.js b/net-naira-app/public/landing/landing.js
+index fe4bcbf..e3a5c48 100644
+--- a/net-naira-app/public/landing/landing.js
++++ b/net-naira-app/public/landing/landing.js
+@@ -4,12 +4,13 @@
+  nav.addEventListener('click',e=>{if(e.target.closest('a')){nav.classList.remove('open');menu.setAttribute('aria-expanded','false')}});
+  document.querySelectorAll('[data-auth],[data-plan]').forEach(a=>a.addEventListener('click',async e=>{
+    e.preventDefault();
+-   let live=false;try{live=(await(await fetch('/api/runtime')).json()).live}catch{}
+-   if(a.dataset.plan){dialog.querySelector('h2').textContent=a.dataset.plan+' membership';dialog.querySelector('p').textContent='Paid activation is not available in this preview. You can explore the free Starter workspace.'}
++   let live=false,payments=false;try{const c=await(await fetch('/api/runtime')).json();live=c.live;payments=Boolean(c.payments)}catch{}
++   if(a.dataset.plan){if(live&&payments){location.href='/pay/'+encodeURIComponent(a.dataset.plan);return}dialog.querySelector('h2').textContent=a.dataset.plan+' membership';dialog.querySelector('p').textContent='Paid activation is not available in this preview. You can explore the free Starter workspace.'}
+    else if(live){location.href='/auth?mode='+a.dataset.auth;return}
+    else{dialog.querySelector('h2').textContent=a.dataset.auth==='login'?'Open local profile':'Create your profile';dialog.querySelector('p').textContent='This preview saves activity on this device. No online account or payment is created.'}
+    dialog.showModal();
+  }));
++ fetch('/api/runtime').then(r=>r.json()).then(c=>{if(!c.payments)return;const n=document.querySelector('.pricing + .notice');if(n)n.textContent='Standard and Premium are paid securely through Flutterwave. Your plan activates only after the payment is verified.';document.querySelectorAll('details p').forEach(p=>{if(p.textContent.includes('Paid activation is currently unavailable'))p.textContent='Starter is free. Standard is ₦2,500 and Premium is ₦5,000 for learning access, paid securely through Flutterwave. Your plan activates only after the payment is verified.'})}).catch(()=>{});
+  dialog.querySelector('.close').addEventListener('click',()=>dialog.close());
+  form.addEventListener('submit',e=>{
+   e.preventDefault();const name=new FormData(form).get('name').trim();if(!name)return;
+diff --git a/net-naira-app/supabase/migrations/005_payments.sql b/net-naira-app/supabase/migrations/005_payments.sql
+new file mode 100644
+index 0000000..5c523a1
+--- /dev/null
++++ b/net-naira-app/supabase/migrations/005_payments.sql
+@@ -0,0 +1,134 @@
++-- Flutterwave payments for paid learning access (Standard / Premium).
++-- Apply after migrations 001-004. Tier activation happens ONLY inside
++-- record_payment_result(), which only the service role can execute, after the
++-- application has verified the transaction with Flutterwave's API.
++
++create table public.payment_plans (
++ plan_id text primary key references public.account_tiers(id),
++ amount numeric(12,2) not null check(amount>0),
++ currency text not null default 'NGN' check(currency='NGN')
++);
++insert into public.payment_plans(plan_id,amount) values('Standard',2500),('Premium',5000);
++
++create table public.payments (
++ id uuid primary key default gen_random_uuid(),
++ -- Kept (set null) when an account is deleted so financial records survive.
++ user_id uuid references auth.users(id) on delete set null,
++ plan_id text not null references public.payment_plans(plan_id),
++ tx_ref text not null unique check(char_length(tx_ref) between 10 and 100),
++ amount numeric(12,2) not null check(amount>0),
++ currency text not null default 'NGN' check(currency='NGN'),
++ status text not null default 'pending' check(status in ('pending','successful','failed','cancelled')),
++ provider text not null default 'flutterwave',
++ provider_transaction_id bigint unique,
++ provider_reference text,
++ payment_method text,
++ failure_reason text,
++ verified_at timestamptz,
++ activated_at timestamptz,
++ created_at timestamptz not null default now(),
++ updated_at timestamptz not null default now()
++);
++create index payments_user on public.payments(user_id,created_at desc);
++create index payments_pending on public.payments(created_at) where status='pending';
++
++-- Raw callback / webhook / verification log. Service role only (no policies, no grants).
++create table public.payment_events (
++ id bigint generated always as identity primary key,
++ tx_ref text,
++ source text not null check(source in ('webhook','callback','poll','checkout')),
++ event_type text,
++ outcome text,
++ payload jsonb,
++ created_at timestamptz not null default now()
++);
++create index payment_events_ref on public.payment_events(tx_ref,created_at desc);
++
++alter table public.payment_plans enable row level security;
++alter table public.payments enable row level security;
++alter table public.payment_events enable row level security;
++revoke all on public.payment_plans,public.payments,public.payment_events from anon,authenticated;
++grant select on public.payment_plans to authenticated;
++grant select(id,plan_id,tx_ref,amount,currency,status,failure_reason,created_at,verified_at,activated_at)
++ on public.payments to authenticated;
++create policy plans_read on public.payment_plans for select to authenticated using(true);
++create policy payments_read on public.payments for select to authenticated
++ using(user_id=(select auth.uid()) or (select public.is_admin()));
++
++-- Creates a pending payment. Amount always comes from payment_plans, never from the client.
++create function public.create_payment(p_user uuid,p_plan text,p_tx_ref text) returns jsonb
++language plpgsql security definer set search_path='' as $$
++declare plan public.payment_plans; cur integer; want integer; pending integer;
++begin
++ select * into plan from public.payment_plans where plan_id=p_plan;
++ if not found then raise exception 'Unknown plan'; end if;
++ select t.multiplier into cur from public.simulation_accounts a join public.account_tiers t on t.id=a.tier_id where a.user_id=p_user;
++ if cur is null then raise exception 'Enrolment required'; end if;
++ select multiplier into want from public.account_tiers where id=p_plan;
++ if want<=cur then raise exception 'Plan already included'; end if;
++ select count(*) into pending from public.payments where user_id=p_user and status='pending' and created_at>now()-interval '1 hour';
++ if pending>=5 then raise exception 'Too many pending payments'; end if;
++ insert into public.payments(user_id,plan_id,tx_ref,amount,currency) values(p_user,p_plan,p_tx_ref,plan.amount,plan.currency);
++ return jsonb_build_object('tx_ref',p_tx_ref,'amount',plan.amount,'currency',plan.currency);
++end $$;
++
++-- Applies the outcome of a payment that the server has ALREADY verified with Flutterwave.
++-- Idempotent: safe to call from the callback, the webhook and polling, in any order or repeatedly.
++create function public.record_payment_result(p_tx_ref text,p_status text,p_provider_id bigint,p_provider_ref text,
++ p_amount numeric,p_currency text,p_method text,p_reason text) returns jsonb
++language plpgsql security definer set search_path='' as $$
++declare pay public.payments; acct uuid;
++begin
++ if p_status not in ('successful','failed','cancelled') then raise exception 'Invalid status'; end if;
++ select * into pay from public.payments where tx_ref=p_tx_ref for update;
++ if not found then return jsonb_build_object('result','unknown'); end if;
++
++ if pay.status<>'successful' then
++  if p_status='successful' then
++   if p_currency is distinct from pay.currency or p_amount is null or p_amount<pay.amount then
++    update public.payments set status='failed',failure_reason='Amount or currency mismatch - manual review',
++     provider_transaction_id=coalesce(provider_transaction_id,p_provider_id),provider_reference=p_provider_ref,updated_at=now()
++     where id=pay.id;
++    return jsonb_build_object('result','mismatch','status','failed','plan',pay.plan_id);
++   end if;
++   begin
++    update public.payments set status='successful',failure_reason=null,provider_transaction_id=p_provider_id,
++     provider_reference=p_provider_ref,payment_method=p_method,verified_at=now(),updated_at=now() where id=pay.id;
++   exception when unique_violation then
++    -- The same Flutterwave transaction is already attached to another reference: never activate twice.
++    update public.payments set status='failed',failure_reason='Duplicate provider transaction - manual review',updated_at=now() where id=pay.id;
++    return jsonb_build_object('result','duplicate_transaction','status','failed','plan',pay.plan_id);
++   end;
++   pay.status:='successful';
++  elsif pay.status='pending' then
++   update public.payments set status=p_status,failure_reason=p_reason,provider_transaction_id=coalesce(provider_transaction_id,p_provider_id),
++    provider_reference=coalesce(p_provider_ref,provider_reference),payment_method=p_method,updated_at=now() where id=pay.id;
++   return jsonb_build_object('result','recorded','status',p_status,'plan',pay.plan_id);
++  else
++   return jsonb_build_object('result','ignored','status',pay.status,'plan',pay.plan_id);
++  end if;
++ end if;
++
++ -- Successful: activate (or retry activation if an earlier attempt could not find the account).
++ select id into acct from public.simulation_accounts where user_id=pay.user_id;
++ if acct is not null then
++  update public.simulation_accounts a set tier_id=pay.plan_id
++   where a.id=acct and (select multiplier from public.account_tiers where id=a.tier_id)
++     <(select multiplier from public.account_tiers where id=pay.plan_id);
++  update public.payments set activated_at=coalesce(activated_at,now()),updated_at=now() where id=pay.id;
++  return jsonb_build_object('result','activated','status','successful','plan',pay.plan_id);
++ end if;
++ return jsonb_build_object('result','awaiting_account','status','successful','plan',pay.plan_id);
++end $$;
++
++create function public.log_payment_event(p_tx_ref text,p_source text,p_type text,p_outcome text,p_payload jsonb) returns void
++language sql security definer set search_path='' as $$
++ insert into public.payment_events(tx_ref,source,event_type,outcome,payload) values(p_tx_ref,p_source,p_type,p_outcome,p_payload);
++$$;
++
++revoke all on function public.create_payment(uuid,text,text),
++ public.record_payment_result(text,text,bigint,text,numeric,text,text,text),
++ public.log_payment_event(text,text,text,text,jsonb) from public,anon,authenticated;
++grant execute on function public.create_payment(uuid,text,text),
++ public.record_payment_result(text,text,bigint,text,numeric,text,text,text),
++ public.log_payment_event(text,text,text,text,jsonb) to service_role;
+diff --git a/net-naira-prototype/landing.js b/net-naira-prototype/landing.js
+index eb75018..30c864c 100644
+--- a/net-naira-prototype/landing.js
++++ b/net-naira-prototype/landing.js
+@@ -4,12 +4,13 @@
+  nav.addEventListener('click',e=>{if(e.target.closest('a')){nav.classList.remove('open');menu.setAttribute('aria-expanded','false')}});
+  document.querySelectorAll('[data-auth],[data-plan]').forEach(a=>a.addEventListener('click',async e=>{
+    e.preventDefault();
+-   let live=false;try{live=(await(await fetch('/api/runtime')).json()).live}catch{}
+-   if(a.dataset.plan){dialog.querySelector('h2').textContent=a.dataset.plan+' membership';dialog.querySelector('p').textContent='Paid activation is not available in this preview. You can explore the free Starter workspace.'}
++   let live=false,payments=false;try{const c=await(await fetch('/api/runtime')).json();live=c.live;payments=Boolean(c.payments)}catch{}
++   if(a.dataset.plan){if(live&&payments){location.href='/pay/'+encodeURIComponent(a.dataset.plan);return}dialog.querySelector('h2').textContent=a.dataset.plan+' membership';dialog.querySelector('p').textContent='Paid activation is not available in this preview. You can explore the free Starter workspace.'}
+    else if(live){location.href='/auth?mode='+a.dataset.auth;return}
+    else{dialog.querySelector('h2').textContent=a.dataset.auth==='login'?'Open local profile':'Create your profile';dialog.querySelector('p').textContent='This preview saves activity on this device. No online account or payment is created.'}
+    dialog.showModal();
+  }));
++ fetch('/api/runtime').then(r=>r.json()).then(c=>{if(!c.payments)return;const n=document.querySelector('.pricing + .notice');if(n)n.textContent='Standard and Premium are paid securely through Flutterwave. Your plan activates only after the payment is verified.';document.querySelectorAll('details p').forEach(p=>{if(p.textContent.includes('Paid activation is currently unavailable'))p.textContent='Starter is free. Standard is ₦2,500 and Premium is ₦5,000 for learning access, paid securely through Flutterwave. Your plan activates only after the payment is verified.'})}).catch(()=>{});
+  dialog.querySelector('.close').addEventListener('click',()=>dialog.close());
+  form.addEventListener('submit',e=>{
+   e.preventDefault();const name=new FormData(form).get('name').trim();if(!name)return;
