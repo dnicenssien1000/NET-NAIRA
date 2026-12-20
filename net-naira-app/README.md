@@ -77,3 +77,14 @@ Apply `supabase/migrations/004_education.sql` after migrations 001–003. It cre
 Uploads accept JPEG, PNG, WebP, PDF and MP4 files up to 20 MB. Storage access is governed by database policies and short-lived signed URLs. Test uploads, enrolment, access denial and lesson completion in a staging Supabase project before use.
 
 Paid checkout, instructor earnings, ambassador compensation, refunds and transfers are not implemented.
+
+## Deploy on Vercel
+
+1. Import the GitHub repository into Vercel. Select **net-naira-app** as the Root Directory and **Next.js** as the framework. The checked-in landing assets are already included.
+2. In Project Settings → Environment Variables, set `SUPABASE_URL` to the project URL and `SUPABASE_ANON_KEY` to the Supabase **publishable** or legacy **anon** key. Never use a secret/service-role key here.
+3. Set `APP_URL` to the exact HTTPS production origin, for example `https://your-project.vercel.app`, and `SSO_PROVIDERS=google`. Apply these to Production and separately configure Preview if needed.
+4. In Supabase SQL Editor, apply migrations 001, 002, 003 and 004 in order to a fresh project. Apply only migrations not already run. Back up existing data before applying changes.
+5. In Supabase Auth URL Configuration, set Site URL to the production origin and add `https://your-project.vercel.app/auth/callback` to the redirect allowlist. Configure Google in Supabase Auth using the Google OAuth client and the Supabase callback URL shown there.
+6. Deploy or redeploy after changing environment variables. Test Google sign-in, enrolment, private course assets and administrator permissions in staging before opening access. Grant admin access via trusted `app_metadata.role=admin` in Supabase.
+
+On Vercel, the app returns a setup notice if the database URL or key is missing. Local previews can still run without Supabase. Do not commit `.env.local` or use a service-role key.

@@ -5,7 +5,7 @@ export const live=()=>Boolean(process.env.SUPABASE_URL&&process.env.SUPABASE_ANO
 const base=()=>process.env.SUPABASE_URL!.replace(/\/$/,'');
 export async function supa(path:string,options:RequestInit={},token?:string){
   if(!live())throw new Error('Supabase is not configured');
-  return fetch(base()+path,{...options,cache:'no-store',headers:{apikey:process.env.SUPABASE_ANON_KEY!,Authorization:'Bearer '+(token||process.env.SUPABASE_ANON_KEY), 'Content-Type':'application/json',...options.headers}});
+  return fetch(base()+path,{...options,cache:'no-store',headers:{apikey:process.env.SUPABASE_ANON_KEY!,...(token?{Authorization:'Bearer '+token}:{}), 'Content-Type':'application/json',...options.headers}});
 }
 export async function authCall(path:string,body:unknown,token?:string){
   const r=await supa('/auth/v1/'+path,{method:'POST',body:JSON.stringify(body)},token);
