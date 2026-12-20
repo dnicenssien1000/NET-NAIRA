@@ -1,0 +1,7 @@
+net-naira-app/node_modules/
+net-naira-app/.next/
+net-naira-app/.data/
+**/.env*
+!**/.env.example
+*.tsbuildinfo
+.pnpm-store/

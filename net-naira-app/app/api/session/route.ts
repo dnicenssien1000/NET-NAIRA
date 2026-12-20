@@ -1,0 +1,42 @@
+import {accessToken,clearTokens,currentUser,live,rest} from '../../../lib/supabase';
+import {type Session,scenarios} from '../../../lib/simulation';
+import {headers} from 'next/headers';
+export const dynamic='force-dynamic';
+async function tokenForRequest(){
+  let token=await accessToken(true);
+  if(token&&await currentUser(token))return token;
+  await clearTokens();return undefined;
+}
+async function load(token:string):Promise<Session|null>{
+  const user=await currentUser(token);if(!user)return null;const uid=user.id;
+  const [profiles,accounts,responses,events]=await Promise.all([
+    rest('profiles?select=id,display_name,created_at&id=eq.'+uid,token),
+    rest('simulation_accounts?select=id,tier_id,created_at&user_id=eq.'+uid,token),
+    rest('scenario_responses?select=scenario_id,choice,created_at&user_id=eq.'+uid+'&order=created_at.asc',token),
+    rest('simulation_events?select=id,scenario_id,description,category,points,created_at&user_id=eq.'+uid+'&order=created_at.desc',token)
+  ]);
+  if(!profiles[0]||!accounts[0])return null;
+  return {name:profiles[0].display_name,created:accounts[0].created_at,consent:true,tier:accounts[0].tier_id,accountId:accounts[0].id,
+    responses:responses.map((r:{scenario_id:number;choice:number;created_at:string})=>({scenario:r.scenario_id,choice:r.choice,date:r.created_at})),
+    events:events.map((e:{id:string;scenario_id:number;description:string;category:'Activity'|'Learning'|'System';points:number;created_at:string})=>({id:e.id,date:e.created_at,description:e.description,category:e.category,points:e.points,detail:scenarios[e.scenario_id]?.feedback||'Simulated learning event.'}))};
+}
+export async function GET(){
+  if(!live())return Response.json({live:false});
+  try{const token=await tokenForRequest();if(!token)return Response.json({error:'Sign in required'},{status:401});
+    const session=await load(token);return session?Response.json({live:true,session}):Response.json({error:'Enrolment required'},{status:409});
+  }catch{return Response.json({error:'Unable to load workspace'},{status:500})}
+}
+export async function POST(request:Request){
+  const h=await headers(),origin=h.get('origin');
+  if(!origin||origin!==new URL(request.url).origin)return Response.json({error:'Invalid origin'},{status:403});
+  if(!live())return Response.json({error:'Backend not configured'},{status:503});
+  try{const token=await tokenForRequest();if(!token)return Response.json({error:'Sign in required'},{status:401});
+    const data=await request.json();
+    if(data.action==='complete'&&Number.isInteger(data.scenario)&&Number.isInteger(data.choice)){
+      await rest('rpc/complete_simulation',token,{p_scenario:data.scenario,p_choice:data.choice});
+    }else if(data.action==='name'&&typeof data.name==='string'&&data.name.trim().length<=60&&data.name.trim().length>0){
+      await rest('rpc/update_display_name',token,{p_name:data.name.trim()});
+    }else return Response.json({error:'Invalid request'},{status:400});
+    return Response.json({session:await load(token)});
+  }catch{return Response.json({error:'Unable to save this change. It may already be recorded.'},{status:400})}
+}
