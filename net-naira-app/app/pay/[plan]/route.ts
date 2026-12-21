@@ -1,6 +1,7 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {accessToken,clearTokens,currentUser,live} from '../../../lib/supabase';
 import {CheckoutError,appOrigin,isPlan,startCheckout} from '../../../lib/payments';
+import {onboardingStatus} from '../../../lib/onboarding';
 export const dynamic='force-dynamic';
 /**
  * Entry point for plan buttons (landing page and workspace): /pay/Standard or /pay/Premium.
@@ -11,17 +12,17 @@ export async function GET(req:NextRequest,{params}:{params:Promise<{plan:string}
   if(!live()||!isPlan(plan))return NextResponse.redirect(new URL('/',origin));
   const token=await accessToken(true);
   const user=token?await currentUser(token) as {id:string;email?:string;user_metadata?:Record<string,unknown>}|null:null;
-  const secure=new URL(origin).protocol==='https:';
   if(!token||!user){
     if(token)await clearTokens();
-    const r=NextResponse.redirect(new URL('/auth?mode=login',origin));
-    r.cookies.set('nn_plan',plan,{httpOnly:true,secure,sameSite:'lax',path:'/',maxAge:3600});return r;
+    const r=NextResponse.redirect(new URL('/onboarding',origin));
+    r.cookies.delete('nn_plan');return r;
   }
   try{
     const {link}=await startCheckout(user,plan,origin);
     const r=NextResponse.redirect(link);r.cookies.delete('nn_plan');return r;
   }catch(e){
-    const dest=new URL('/workspace/account',origin);
+    let complete=true;try{complete=Boolean((await onboardingStatus(token,user.id))?.onboarding_completed_at)}catch{complete=false}
+    const dest=new URL(complete?'/workspace/account':'/onboarding',origin);
     dest.searchParams.set('payment','error');
     dest.searchParams.set('reason',String(e instanceof CheckoutError?e.status:500));
     const r=NextResponse.redirect(dest);r.cookies.delete('nn_plan');return r;

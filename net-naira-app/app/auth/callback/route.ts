@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from 'next/server';
 import {authCall,live,rest,storeTokens} from '../../../lib/supabase';
+import {resumeChoice} from '../../../lib/onboarding';
 export const dynamic='force-dynamic';
 export async function GET(req:NextRequest){
   const origin=process.env.APP_URL||req.nextUrl.origin;
@@ -19,7 +20,7 @@ export async function GET(req:NextRequest){
   if(data.user?.id){
     try{
       const profiles=await rest('profiles?select=id&id=eq.'+data.user.id,data.access_token);
-      if(profiles?.length)destination='/workspace/overview';
+      if(profiles?.length){await resumeChoice(data.access_token,data.user.id);destination='/workspace/overview';}
     }catch{console.error('Profile lookup failed after successful sign-in')}
   }
   const r=NextResponse.redirect(new URL(destination,origin));

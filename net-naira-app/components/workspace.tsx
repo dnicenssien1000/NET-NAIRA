@@ -120,6 +120,7 @@ export default function Workspace({section}:{section:string}){
       try{
         const r=await fetch('/api/session',{cache:'no-store'}),data=await r.json();
         if(cancelled)return;
+        if(r.status===428){router.replace('/onboarding');return}
         if(r.status===401||r.status===409){router.replace('/auth?mode='+(r.status===409?'enrol':'login'));return}
         if(!r.ok)throw new Error();
         if(data.live){setOnline(true);setSession(data.session);return}
