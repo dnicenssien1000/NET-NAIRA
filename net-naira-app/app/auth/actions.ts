@@ -20,7 +20,7 @@ export async function authenticate(form:FormData){
       else if(!name||form.get('consent')!=='on'||form.get('age')!=='on')destination='/auth?mode=enrol&error=consent';
       else await enrol(token,name);
     }else if(mode==='recover'){
-      const r=await supa('/auth/v1/recover',{method:'POST',body:JSON.stringify({email})});if(!r.ok)throw new Error();
+      const callback=new URL('/auth/confirm',process.env.APP_URL||'http://localhost:3000'); const r=await supa('/auth/v1/recover?redirect_to='+encodeURIComponent(callback.toString()),{method:'POST',body:JSON.stringify({email})});if(!r.ok)throw new Error();
       destination='/auth?mode=recovered';
     }else if(mode==='reset'){
       const token=await accessToken(true);if(!token||password.length<8)throw new Error();
