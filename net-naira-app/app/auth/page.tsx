@@ -22,6 +22,7 @@ export default async function Auth({searchParams}:{searchParams:Promise<{mode?:s
    if(typeof candidate==='string')name=candidate.slice(0,60);
  }
  const entry=mode==='signup'||mode==='login';
+ const errors:Record<string,string>={sso:'Google sign-in could not be completed. Please try again.',sso_config:'Account sign-in is temporarily unavailable.',sso_provider:'Google did not complete sign-in. Please try again.',sso_session:'Your sign-in session expired or could not be found. Start again in this browser.',sso_exchange:'Supabase could not complete the Google sign-in. Please start again.'};
  return <main className="auth-page">
   <header className="auth-header"><Link className="auth-brand" href="/"><Mark/><span>NET <b>NAIRA</b></span></Link><Link className="auth-home" href="/"><ArrowLeft size={16}/> Public site</Link></header>
   <div className="auth-layout">
@@ -51,7 +52,7 @@ export default async function Auth({searchParams}:{searchParams:Promise<{mode?:s
       <button className="auth-submit" type="submit">{mode==='login'?'Sign in':mode==='signup'?'Create profile':mode==='enrol'?'Finish setup':'Continue'} <ArrowRight size={17}/></button>
      </form>}
     </>}
-    {q.error&&<p className="auth-error" role="alert">{q.error==='sso'?'Google sign-in could not be completed. Please try again.':'Please check your details and try again.'}</p>}
+    {q.error&&<p className="auth-error" role="alert">{errors[q.error]||'Please check your details and try again.'}</p>}
     <div className="auth-links">{mode==='login'&&<Link href="/auth?mode=recover">Forgot password?</Link>}{!entry&&<Link href="/auth?mode=login">Back to sign in</Link>}</div>
    </section>
   </div>
