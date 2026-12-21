@@ -195,3 +195,17 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
 
 .learning-recommendation{padding:15px 20px;border-bottom:1px solid var(--border);background:color-mix(in srgb,var(--accent) 9%,transparent)}
 .learning-recommendation p{color:var(--muted);margin:4px 0 0}
+
+.amb-view .panel { margin-bottom: 18px }
+.amb-view .summary-grid { grid-template-columns: repeat(auto-fit,minmax(155px,1fr)) }
+.amb-chart { display:flex; align-items:flex-end; gap:8px; overflow-x:auto; padding:12px 0; min-height:145px }
+.amb-chart>div { display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:5px; flex:0 0 32px }
+.amb-chart span { display:block; width:22px; background:var(--accent); border-radius:3px 3px 0 0 }
+.amb-chart small { color:var(--muted); font-size:10px }
+.amb-view .summary-body p { overflow-wrap:anywhere }
+@media(max-width:760px){.amb-view .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.amb-view .panel-head h2{font-size:16px}}
+
+.membership-grid article .ui-button,.membership-grid article .category-badge{margin-top:12px;align-self:flex-start}
+.membership-grid article .ui-button:disabled{opacity:.55;cursor:not-allowed}
+.payment-banner{border:1px solid var(--border);border-left:3px solid var(--accent-dark);background:var(--surface);padding:12px 14px;margin:14px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.payment-history{margin-top:18px}.payment-history .editorial-row>span:last-child{text-align:right}

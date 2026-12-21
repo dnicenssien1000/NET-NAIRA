@@ -60,7 +60,7 @@ The application uses a consistent sidebar, restrained surfaces, compact tables, 
 5. Restart the app. Sign in with Google, complete the consent form, then test the referral link and opt-in rankings with two verified accounts. Google and Supabase credentials remain in their respective private configuration.
 6. Configure the email templates and SMTP as described above if email/password sign-in is also enabled.
 
-The network migration adds private invitation codes, verified registration attribution and opt-in rankings. Recognition has no cash value. The performance ranking currently scores risk recognition and scenario completion out of 55. Additional assessment categories remain unscored. No paid membership or payment processing is enabled.
+The network migration adds private invitation codes, verified registration attribution and opt-in rankings. Recognition has no cash value. The performance ranking currently scores risk recognition and scenario completion out of 55. Additional assessment categories remain unscored. Paid plans are described under Flutterwave payments below.
 
 Micro-interactions respect the system reduced-motion preference. The account count, geometric reveal, progress bar and navigation transitions use short animations.
 
@@ -68,7 +68,7 @@ Micro-interactions respect the system reduced-motion preference. The account cou
 
 Participant and administrator overviews include contextual, keyboard-accessible walkthroughs. Use the replay button on an overview or the participant Settings and Help links. Local previews remember the status on the device. For connected accounts, apply `supabase/migrations/003_onboarding.sql` after 001 and 002 to store status per user and audience.
 
-The current application remains an educational simulation. It does not collect payments, manage paid courses, calculate recruitment compensation or execute transfers.
+The application remains an educational simulation. Points have no cash value. The only payments are optional Standard and Premium learning-access plans (see Flutterwave payments below). It does not manage paid courses, calculate recruitment compensation or execute transfers.
 
 ## Free College catalogue
 
@@ -76,7 +76,7 @@ Apply `supabase/migrations/004_education.sql` after migrations 001–003. It cre
 
 Uploads accept JPEG, PNG, WebP, PDF and MP4 files up to 20 MB. Storage access is governed by database policies and short-lived signed URLs. Test uploads, enrolment, access denial and lesson completion in a staging Supabase project before use.
 
-Paid checkout, instructor earnings, ambassador compensation, refunds and transfers are not implemented.
+Instructor earnings, refunds and transfers are not implemented.
 
 ## Deploy on Vercel
 
@@ -88,3 +88,9 @@ Paid checkout, instructor earnings, ambassador compensation, refunds and transfe
 6. Deploy or redeploy after changing environment variables. Test Google sign-in, enrolment, private course assets and administrator permissions in staging before opening access. Grant admin access via trusted `app_metadata.role=admin` in Supabase.
 
 On Vercel, the app returns a setup notice if the database URL or key is missing. Local previews can still run without Supabase. Do not commit `.env.local` or use a service-role key.
+
+## Flutterwave checkout
+
+Standard costs NGN 2,500 and Premium costs NGN 5,000. Landing-page buttons and My Account open hosted Flutterwave checkout for signed-in users. The server verifies the transaction and amount before changing the account tier. Upgrades charge the full listed price.
+
+Apply 006_payments.sql after migrations 001–005. Set FLW_SECRET_KEY, FLW_SECRET_HASH, SUPABASE_SERVICE_ROLE_KEY and APP_URL in the server deployment environment. Keep all keys private. Configure the Flutterwave webhook URL to APP_URL/api/webhooks/flutterwave with the matching secret hash. Test with Flutterwave test keys and a test transaction before enabling live payments.

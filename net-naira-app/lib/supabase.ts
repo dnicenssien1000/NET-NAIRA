@@ -35,7 +35,10 @@ export async function rest(path:string,token:string,body?:unknown){
 }
 export async function enrol(token:string,name:string){
   const result=await rest('rpc/enrol_simulation',token,{p_name:name,p_consent:true,p_version:'pilot-v1'});
-  const jar=await cookies(),code=jar.get('nn_invite')?.value;
+  const jar=await cookies(),amb=jar.get('nn_amb')?.value,code=jar.get('nn_invite')?.value;
+  if(amb){
+    try{await rest('rpc/claim_ambassador',token,{p_code:amb});jar.delete('nn_amb')}catch{console.error('Ambassador attribution unavailable. Apply migration 005.')}
+  }
   if(code&&/^[0-9a-f-]{36}$/i.test(code)){
     try{await rest('rpc/claim_network_referral',token,{p_code:code});jar.delete('nn_invite')}catch{
       console.error('Referral attribution unavailable. Check the network migration.');
