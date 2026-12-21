@@ -14,13 +14,13 @@ export async function GET(){
       }
       await rest('rpc/log_research_export',token,{});
       const quote=(s:string|number)=>'"'+String(s).replace(/"/g,'""')+'"';
-      const csv='Date,Description,Category,Fictional points\n'+rows.map(r=>[r.created_at,r.description,r.category,r.points].map(quote).join(',')).join('\n');
+      const csv='Date,Description,Category,Learning points\n'+rows.map(r=>[r.created_at,r.description,r.category,r.points].map(quote).join(',')).join('\n');
       return new Response(csv,{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="net-naija-research.csv"','Cache-Control':'no-store'}});
     }catch{return new Response('Export unavailable',{status:503})}
   }
   if(!await authorised())return new Response('Unauthorized',{status:401});
   await updateAdmin('Exported sample CSV','Research');
   const rows=sampleSession().events;
-  const csv='Date,Description,Category,Fictional points\n'+rows.map(e=>[e.date,e.description,e.category,e.points].join(',')).join('\n');
+  const csv='Date,Description,Category,Learning points\n'+rows.map(e=>[e.date,e.description,e.category,e.points].join(',')).join('\n');
   return new Response(csv,{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="net-naira-sample.csv"','Cache-Control':'no-store'}});
 }

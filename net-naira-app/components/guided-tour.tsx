@@ -6,7 +6,7 @@ type Audience='participant'|'admin';
 type Step={target:string;title:string;body:string};
 const participant:Step[]=[
  {target:'.page-header',title:'Your workspace',body:'This overview brings your learning progress, account and recent activity together.'},
- {target:'.account-feature',title:'Learning account',body:'Your points and scoring factor are fictional learning measures. They have no cash value and cannot be withdrawn.'},
+ {target:'.account-feature',title:'Learning account',body:'Your points and scoring factor are learning measures. They have no cash value and cannot be withdrawn.'},
  {target:'.editorial-pair',title:'Network and performance',body:'Follow learning completion here. Network recognition depends on verified participation.'},
  {target:'.continue-block',title:'Scenario Room',body:'Open a scenario to examine a claim, choose a response and review the explanation.'},
  {target:'a[href="/workspace/referrals"]',title:'Referral Centre',body:'Use your invitation link and review verified registrations when the database is connected.'},

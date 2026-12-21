@@ -20,7 +20,7 @@ async function load(token:string):Promise<Session|null>{
   if(!profiles[0]||!accounts[0])return null;
   return {name:profiles[0].display_name,created:accounts[0].created_at,consent:true,tier:accounts[0].tier_id,accountId:accounts[0].id,learningPath:validLearningPath(user.user_metadata?.learning_path)?user.user_metadata.learning_path:'Starter',
     responses:responses.map((r:{scenario_id:number;choice:number;created_at:string})=>({scenario:r.scenario_id,choice:r.choice,date:r.created_at})),
-    events:events.map((e:{id:string;scenario_id:number;description:string;category:'Activity'|'Learning'|'System';points:number;created_at:string})=>({id:e.id,date:e.created_at,description:e.description,category:e.category,points:e.points,detail:scenarios[e.scenario_id]?.feedback||'Simulated learning event.'}))};
+    events:events.map((e:{id:string;scenario_id:number;description:string;category:'Activity'|'Learning'|'System';points:number;created_at:string})=>({id:e.id,date:e.created_at,description:e.description,category:e.category,points:e.points,detail:scenarios[e.scenario_id]?.feedback||'Learning event.'}))};
 }
 export async function GET(){
   if(!live())return Response.json({live:false});

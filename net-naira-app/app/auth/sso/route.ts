@@ -1,5 +1,6 @@
 import {createHash,randomBytes} from 'node:crypto';
 import {NextRequest,NextResponse} from 'next/server';
+import {isMembership} from '../../../lib/membership';
 import {live} from '../../../lib/supabase';
 export const dynamic='force-dynamic';
 export function GET(req:NextRequest){
@@ -17,6 +18,8 @@ export function GET(req:NextRequest){
   url.searchParams.set('code_challenge_method','s256');
   if(provider==='azure')url.searchParams.set('scopes','email');
   const response=NextResponse.redirect(url);
+  const plan=req.nextUrl.searchParams.get('plan');
+  if(isMembership(plan)){if(plan==='Starter')response.cookies.delete('nn_plan');else response.cookies.set('nn_plan',plan,{httpOnly:true,secure:callback.protocol==='https:',sameSite:'lax',path:'/',maxAge:3600})}
   response.cookies.set('nn_pkce',verifier,{httpOnly:true,secure:callback.protocol==='https:',sameSite:'lax',path:'/auth',maxAge:600});
   return response;
 }
