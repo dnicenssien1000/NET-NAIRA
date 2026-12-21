@@ -209,3 +209,23 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
 .membership-grid article .ui-button:disabled{opacity:.55;cursor:not-allowed}
 .payment-banner{border:1px solid var(--border);border-left:3px solid var(--accent-dark);background:var(--surface);padding:12px 14px;margin:14px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .payment-history{margin-top:18px}.payment-history .editorial-row>span:last-child{text-align:right}
+
+/* Membership onboarding */
+.onboarding-page{min-height:100vh;background:var(--canvas);color:var(--ink);padding:0 max(20px,calc((100vw - 1100px)/2))}
+.onboarding-page>header{display:flex;align-items:center;justify-content:space-between;min-height:70px;border-bottom:1px solid var(--border)}
+.onboarding-page a{color:var(--accent-dark)}
+.onboarding-content{padding:clamp(28px,6vw,75px) 0;max-width:1000px;margin:auto}
+.onboarding-content h1{font-size:clamp(34px,5vw,64px);line-height:1.08;margin:12px 0}
+.onboarding-form{margin:26px 0;display:grid;gap:18px;justify-items:start}
+.onboarding-form fieldset{border:0;padding:0;margin:0;width:100%;min-width:0}
+.onboarding-form legend{font-weight:700;font-size:20px;margin-bottom:12px}
+.onboarding-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.onboarding-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;padding:22px;border:2px solid var(--border);border-radius:10px;background:var(--surface);cursor:pointer}
+.onboarding-card.chosen{border-color:var(--accent-dark);background:color-mix(in srgb,var(--accent) 12%,var(--surface))}
+.onboarding-card:focus-within{outline:2px solid var(--accent-dark);outline-offset:3px}
+.onboarding-card input{position:absolute;top:20px;right:18px;accent-color:var(--accent-dark);width:19px;height:19px}
+.onboarding-card strong{font-size:25px}.onboarding-card b{font-size:20px}
+.onboarding-card small,.onboarding-note{color:var(--muted)}
+.onboarding-factor{font-weight:700;color:var(--accent-dark)}
+.onboarding-form button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:700px){.onboarding-cards{grid-template-columns:1fr}.onboarding-card{padding:16px}}

@@ -6,7 +6,7 @@
    e.preventDefault();
    let live=false,payments=false;try{const c=await(await fetch('/api/runtime')).json();live=c.live;payments=Boolean(c.payments)}catch{}
    if(a.dataset.plan){if(live&&payments){location.href='/pay/'+encodeURIComponent(a.dataset.plan);return}dialog.querySelector('h2').textContent=a.dataset.plan+' membership';dialog.querySelector('p').textContent='Paid activation is not available in this preview. You can explore the free Starter workspace.'}
-   else if(live){location.href='/auth?mode='+a.dataset.auth;return}
+   else if(live){location.href=a.dataset.auth==='signup'?'/onboarding':'/auth?mode=login';return}
    else{dialog.querySelector('h2').textContent=a.dataset.auth==='login'?'Open local profile':'Create your profile';dialog.querySelector('p').textContent='This preview saves activity on this device. No online account or payment is created.'}
    dialog.showModal();
  }));

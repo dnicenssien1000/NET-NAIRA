@@ -1,6 +1,6 @@
 'use server';
 import {redirect} from 'next/navigation';
-import {isMembership} from '../../lib/membership';
+import {onboardingChoice,recordChoice,resumeChoice} from '../../lib/onboarding';
 import {setPendingPlan} from '../../lib/pending-plan';
 import {cookies} from 'next/headers';
 import {accessToken,authCall,clearTokens,DatabaseError,enrol,live,rest,storeTokens,supa} from '../../lib/supabase';
@@ -9,23 +9,26 @@ export async function authenticate(form:FormData){
   const mode=String(form.get('mode')),email=String(form.get('email')||'').trim(),password=String(form.get('password')||''),name=String(form.get('name')||'').trim();
   if(mode==='signup'&&(!name||name.length>60||form.get('consent')!=='on'||form.get('age')!=='on'))redirect('/auth?mode=signup&error=consent');
   if((mode==='signup'||mode==='login')&&(!email.includes('@')||password.length<8))redirect('/auth?mode='+mode+'&error=invalid');
-  const requested=form.get('plan'),plan=isMembership(requested)?requested:'Starter';
+  const choice=await onboardingChoice();
+  if((mode==='signup'||mode==='enrol')&&!choice)redirect('/onboarding');
+  const plan=choice||'Starter';
   if(mode==='signup'||mode==='enrol')await setPendingPlan(plan);
   const jar=await cookies(),referral=jar.get('nn_invite')?.value,ambassador=jar.get('nn_amb')?.value;
   let destination='/workspace/overview';
   try{
     if(mode==='signup'){
-      const data=await authCall('signup',{email,password,data:{display_name:name,pilot_consent:true,policy_version:'pilot-v1',learning_path:'Starter',requested_plan:plan,referral_code:referral,ambassador_code:ambassador}});
-      if(data.access_token){await storeTokens(data);await enrol(data.access_token,name)}else destination='/auth?mode=check';
+      const data=await authCall('signup',{email,password,data:{display_name:name,pilot_consent:true,policy_version:'pilot-v1',learning_path:'Starter',requested_plan:plan,onboarding_selected:true,referral_code:referral,ambassador_code:ambassador}});
+      if(data.access_token){await storeTokens(data);await enrol(data.access_token,name);await recordChoice(data.access_token,plan)}else destination='/auth?mode=check';
     }else if(mode==='login'){
       const data=await authCall('token?grant_type=password',{email,password});await storeTokens(data);
       const profiles=data.user?.id?await rest('profiles?select=id&id=eq.'+data.user.id,data.access_token):[];
       if(!profiles.length)destination='/auth?mode=enrol';
+      else if(data.user?.id)await resumeChoice(data.access_token,data.user.id);
     }else if(mode==='enrol'){
       const token=await accessToken(true);if(!token)destination='/auth?mode=login';
       else if(!name||form.get('consent')!=='on'||form.get('age')!=='on')destination='/auth?mode=enrol&error=consent';
       else {
-        await enrol(token,name);
+        await enrol(token,name);await recordChoice(token,plan);
       }
     }else if(mode==='recover'){
       const callback=new URL('/auth/confirm',process.env.APP_URL||'http://localhost:3000'); const r=await supa('/auth/v1/recover?redirect_to='+encodeURIComponent(callback.toString()),{method:'POST',body:JSON.stringify({email})});if(!r.ok)throw new Error();

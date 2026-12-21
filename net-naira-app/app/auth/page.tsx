@@ -3,9 +3,8 @@ import {redirect} from 'next/navigation';
 import {ArrowLeft,ArrowRight,LockKeyhole} from 'lucide-react';
 import {accessToken,currentUser,live,supa} from '../../lib/supabase';
 import {authenticate} from './actions';
-import {MembershipPicker,GoogleSignupLink} from '../../components/membership-picker';
-import {pendingPlan} from '../../lib/pending-plan';
-import {isPaidMembership,type Membership} from '../../lib/membership';
+import {onboardingChoice} from '../../lib/onboarding';
+import {membershipOptions} from '../../lib/membership';
 export const dynamic='force-dynamic';
 function Mark(){return <svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M5 30V6l26 24V6M5 18h13l13-12" stroke="currentColor" strokeWidth="2.7"/>{[[5,6],[5,18],[5,30],[18,18],[31,6],[31,30]].map(([x,y])=><circle key={x+','+y} cx={x} cy={y} r="2.7" fill="currentColor"/>)}</svg>}
 function GoogleMark(){return <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.64-.35-3.91H24v7.41h11.02a9.4 9.4 0 0 1-4.08 6.17v5.12h6.61c3.87-3.56 6.06-8.8 6.06-14.79Z"/><path fill="#34A853" d="M24 44c5.52 0 10.15-1.83 13.55-4.95l-6.61-5.12c-1.83 1.23-4.17 1.97-6.94 1.97-5.34 0-9.87-3.61-11.49-8.47H5.69v5.28C9.07 39.4 15.99 44 24 44Z"/><path fill="#FBBC05" d="M12.51 27.43a12 12 0 0 1 0-7.86v-5.28H5.69a20 20 0 0 0 0 18.42l6.82-5.28Z"/><path fill="#EA4335" d="M24 11c3.03 0 5.7 1.04 7.84 3.08l5.87-5.87C34.13 4.88 29.51 3 24 3 15.99 3 9.07 7.6 5.69 14.29l6.82 5.28C14.13 14.61 18.66 11 24 11Z"/></svg>}
@@ -19,10 +18,10 @@ export default async function Auth({searchParams}:{searchParams:Promise<{mode?:s
  const descriptions:Record<string,string>={signup:'Start your financial-awareness learning journey.',login:'Sign in to continue your learning journey.',recover:'Enter your email to request a password reset.',reset:'Set a new password for your account.',enrol:'Tell us a little about yourself to finish setting up.',check:'Follow the confirmation link in your email to continue.',recovered:'If the address is eligible, follow the reset link in your email.'};
  const google=await googleEnabled();
  let name='';
- let initialPlan:Membership=await pendingPlan();
+ const choice=await onboardingChoice(),selected=membershipOptions.find(p=>p.name===choice);
+ if((mode==='signup'||mode==='enrol')&&!choice)redirect('/onboarding');
  if(mode==='enrol'&&live()){
    const user=await currentUser(await accessToken());if(!user)redirect('/auth?mode=login');
-   if(initialPlan==='Starter'&&isPaidMembership(user.user_metadata?.requested_plan))initialPlan=user.user_metadata.requested_plan;
    const candidate=user.user_metadata?.full_name||user.user_metadata?.name||user.user_metadata?.display_name;
    if(typeof candidate==='string')name=candidate.slice(0,60);
  }
@@ -37,11 +36,11 @@ export default async function Auth({searchParams}:{searchParams:Promise<{mode?:s
     <div className="auth-identity-foot"><LockKeyhole size={15}/> Educational workspace · Points have no cash value</div>
    </aside>
    <section className="auth-panel">
-    {entry&&<nav className="auth-tabs" aria-label="Account access"><Link href="/auth?mode=login" aria-current={mode==='login'?'page':undefined}>Sign in</Link><Link href="/auth?mode=signup" aria-current={mode==='signup'?'page':undefined}>Create profile</Link></nav>}
+    {entry&&<nav className="auth-tabs" aria-label="Account access"><Link href="/auth?mode=login" aria-current={mode==='login'?'page':undefined}>Sign in</Link><Link href="/onboarding" aria-current={mode==='signup'?'page':undefined}>Create profile</Link></nav>}
     <div className="auth-heading"><span className="eyeline">ACCOUNT ACCESS</span><h1>{titles[mode]}</h1><p>{descriptions[mode]}</p></div>
     {!live()?<div className="auth-message" role="status">Online accounts are being configured. The public site remains available.</div>:<>
      {entry&&<>
-       {google?<GoogleSignupLink signup={mode==='signup'}><GoogleMark/> Continue with Google</GoogleSignupLink>:<div className="google-unavailable"><GoogleMark/> Google sign-in is being configured</div>}
+       {google?<a className="google-button" href="/auth/sso?provider=google"><GoogleMark/> Continue with Google</a>:<div className="google-unavailable"><GoogleMark/> Google sign-in is being configured</div>}
        <div className="auth-divider"><span>or use email</span></div>
      </>}
      {!['check','recovered'].includes(mode)&&<form className="auth-form" action={authenticate}>
@@ -49,7 +48,7 @@ export default async function Auth({searchParams}:{searchParams:Promise<{mode?:s
       {['signup','enrol'].includes(mode)&&<label>Display name<input name="name" required maxLength={60} defaultValue={name} autoComplete="nickname" placeholder="Your name"/></label>}
       {['signup','login','recover'].includes(mode)&&<label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com"/></label>}
       {['signup','login','reset'].includes(mode)&&<label>Password<input name="password" type="password" required minLength={8} autoComplete={mode==='login'?'current-password':'new-password'} placeholder="At least 8 characters"/></label>}
-      {['signup','enrol'].includes(mode)&&<MembershipPicker initial={initialPlan}/>}
+      {['signup','enrol'].includes(mode)&&<div className="payment-banner"><span>Selected membership · <strong>{choice} · {selected?.price} · {choice==='Premium'?3:choice==='Standard'?2:1}× points</strong></span><Link className="sub-link" href="/onboarding">Change</Link></div>}
       {['signup','enrol'].includes(mode)&&<div className="auth-consents">
        <label className="auth-check"><input type="checkbox" name="age" required/><span>I am 18 or older.</span></label>
        <label className="auth-check"><input type="checkbox" name="consent" required/><span>I’m ready to build my financial awareness through learning activities.</span></label>

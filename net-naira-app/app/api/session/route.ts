@@ -3,6 +3,7 @@ import {accessToken,clearTokens,currentUser,live,rest,supa} from '../../../lib/s
 import {type Session,scenarios} from '../../../lib/simulation';
 import {headers} from 'next/headers';
 import {validLearningPath} from '../../../lib/learning-path';
+import {onboardingStatus} from '../../../lib/onboarding';
 export const dynamic='force-dynamic';
 async function tokenForRequest(){
   let token=await accessToken(true);
@@ -22,9 +23,14 @@ async function load(token:string):Promise<Session|null>{
     responses:responses.map((r:{scenario_id:number;choice:number;created_at:string})=>({scenario:r.scenario_id,choice:r.choice,date:r.created_at})),
     events:events.map((e:{id:string;scenario_id:number;description:string;category:'Activity'|'Learning'|'System';points:number;created_at:string})=>({id:e.id,date:e.created_at,description:e.description,category:e.category,points:e.points,detail:scenarios[e.scenario_id]?.feedback||'Learning event.'}))};
 }
+async function needsOnboarding(token:string){
+ const user=await currentUser(token);if(!user||user.app_metadata?.role==='admin')return false;
+ return !((await onboardingStatus(token,user.id))?.onboarding_completed_at);
+}
 export async function GET(){
   if(!live())return Response.json({live:false});
   try{const token=await tokenForRequest();if(!token)return Response.json({error:'Sign in required'},{status:401});
+    if(await needsOnboarding(token))return Response.json({error:'Membership selection required'},{status:428});
     const session=await load(token);return session?Response.json({live:true,session}):Response.json({error:'Enrolment required'},{status:409});
   }catch{return Response.json({error:'Unable to load workspace'},{status:500})}
 }
@@ -33,6 +39,7 @@ export async function POST(request:Request){
   if(!sameOrigin(origin,request.url))return Response.json({error:'Invalid origin'},{status:403});
   if(!live())return Response.json({error:'Backend not configured'},{status:503});
   try{const token=await tokenForRequest();if(!token)return Response.json({error:'Sign in required'},{status:401});
+    if(await needsOnboarding(token))return Response.json({error:'Membership selection required'},{status:428});
     const data=await request.json();
     if(data.action==='complete'&&Number.isInteger(data.scenario)&&Number.isInteger(data.choice)){
       await rest('rpc/complete_simulation',token,{p_scenario:data.scenario,p_choice:data.choice});
