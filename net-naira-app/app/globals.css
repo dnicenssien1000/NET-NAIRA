@@ -204,3 +204,8 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
 .amb-chart small { color:var(--muted); font-size:10px }
 .amb-view .summary-body p { overflow-wrap:anywhere }
 @media(max-width:760px){.amb-view .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.amb-view .panel-head h2{font-size:16px}}
+
+.membership-grid article .ui-button,.membership-grid article .category-badge{margin-top:12px;align-self:flex-start}
+.membership-grid article .ui-button:disabled{opacity:.55;cursor:not-allowed}
+.payment-banner{border:1px solid var(--border);border-left:3px solid var(--accent-dark);background:var(--surface);padding:12px 14px;margin:14px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.payment-history{margin-top:18px}.payment-history .editorial-row>span:last-child{text-align:right}

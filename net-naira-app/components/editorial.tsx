@@ -29,7 +29,71 @@ export function EditorialOverview({s}:{s:Session}){
  <section className="editorial-block"><span className="eyeline">05 / RECENT ACTIVITY</span>{s.events.length?s.events.slice(0,4).map(e=><div className="editorial-row" key={e.id}><span>{e.description}<small>{formatDate(e.date)} · Fictional event</small></span><strong>+{e.points} pts</strong></div>):<p>No learning activity yet.</p>}<Link href="/workspace/activity">View activity ledger <ArrowRight size={15}/></Link></section>
  </div>
 }
-type NetworkData={code:string;visible:boolean;verified:number;active:number;history:string[]};
+type PayStatus='pending'|'successful'|'failed'|'cancelled';
+type PaymentRow={id:string;plan_id:string;tx_ref:string;amount:number;status:PayStatus;failure_reason:string|null;created_at:string};
+type PaymentsInfo={live:boolean;enabled:boolean;payments:PaymentRow[]};
+const rank:Record<string,number>={Starter:1,Standard:2,Premium:3};
+const naira=(n:number)=>'\u20A6'+new Intl.NumberFormat('en-NG').format(n);
+const payLabel:Record<PayStatus,string>={pending:'Awaiting confirmation',successful:'Successful',failed:'Failed',cancelled:'Cancelled'};
+const payBanner:Record<string,string>={
+ successful:'Payment verified. Your learning access has been upgraded.',
+ pending:'We are confirming your payment with Flutterwave. This usually takes under a minute. Please do not pay again.',
+ failed:'The payment did not go through, so your plan has not changed. You can try again.',
+ cancelled:'Payment cancelled. Your plan has not changed.',
+ '409':'This plan is already included in your account, or your enrolment is not complete.',
+ '429':'There are too many pending payments. Please wait a little before trying again.',
+ error:'We could not start the payment. Please try again.'
+};
+export function Memberships({tier='Starter'}:{tier?:string}){
+ const [info,setInfo]=useState<PaymentsInfo|null>(null),[busy,setBusy]=useState(''),[error,setError]=useState(''),[banner,setBanner]=useState(''),[watch,setWatch]=useState('');
+ async function load(ref?:string){
+  try{
+   const r=await fetch('/api/payments'+(ref?'?ref='+encodeURIComponent(ref):''),{cache:'no-store'});
+   if(!r.ok)throw Error();const data=await r.json() as PaymentsInfo;setInfo(data);return data;
+  }catch{setError('Payment history could not be loaded.');return null}
+ }
+ useEffect(()=>{
+  const q=new URLSearchParams(window.location.search),result=q.get('payment'),ref=q.get('ref')||'';
+  if(result){
+   setBanner(result==='error'?(payBanner[q.get('reason')||'']||payBanner.error):payBanner[result]||'');
+   if(result==='pending'&&ref)setWatch(ref);
+   window.history.replaceState(null,'',window.location.pathname);
+  }
+  void load();
+ },[]);
+ useEffect(()=>{
+  if(!watch)return;
+  let tries=0;const id=window.setInterval(async()=>{
+   tries++;const data=await load(watch),row=data?.payments.find(p=>p.tx_ref===watch);
+   if(row&&row.status!=='pending'){
+    window.clearInterval(id);setWatch('');
+    if(row.status==='successful')window.location.reload();else setBanner(payBanner[row.status]);
+   }else if(tries>=12){window.clearInterval(id);setWatch('')}
+  },5000);
+  return()=>window.clearInterval(id);
+ },[watch]);
+ async function buy(plan:string){
+  setBusy(plan);setError('');
+  try{
+   const r=await fetch('/api/payments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plan})}),data=await r.json();
+   if(!r.ok||!data.link)throw Error(data.error||'Payment could not be started');
+   window.location.assign(data.link);
+  }catch(e){setError(e instanceof Error?e.message:'Payment could not be started');setBusy('')}
+ }
+ const enabled=Boolean(info?.live&&info.enabled),latest=info?.payments.find(p=>p.status==='pending');
+ return <section className="editorial-block membership-block"><span className="eyeline">LEARNING ACCESS</span><h2>Membership levels</h2>
+  {banner&&<p className="payment-banner" role="status">{banner}</p>}
+  <div className="membership-grid">{[['Starter','Free','1\u00D7'],['Standard',naira(2500),'2\u00D7'],['Premium',naira(5000),'3\u00D7']].map(([name,price,factor])=><article key={name}><small>{factor} scoring factor</small><h3>{name}</h3><strong>{price}</strong>
+   {name!=='Starter'&&(rank[tier]>=rank[name]?<span className="category-badge">{tier===name?'Current plan':'Included'}</span>
+    :<button className="ui-button" disabled={!enabled||Boolean(busy)} onClick={()=>buy(name)}>{busy===name?'Opening checkout\u2026':'Activate '+name}</button>)}</article>)}</div>
+  {error&&<p className="error-state" role="alert">{error}</p>}
+  {info&&!enabled&&<p>Paid activation is available once you are signed in to a connected account with payments configured.</p>}
+  <p>Prices describe educational access and are paid securely through Flutterwave. Scoring factors have no cash value. A plan activates only after the payment has been verified.</p>
+  {latest&&<p className="payment-banner" role="status">A payment is awaiting confirmation. <button className="ui-button" onClick={()=>{setBanner('');void load(latest.tx_ref)}}>Check status</button></p>}
+  {info&&info.payments.length>0&&<div className="payment-history"><span className="eyeline">PAYMENT HISTORY</span>{info.payments.map(p=><div className="editorial-row" key={p.id}><span>{p.plan_id} membership<small>{formatDate(p.created_at)} · {p.tx_ref.slice(0,12)}</small></span><span><strong>{naira(Number(p.amount))}</strong><small>{payLabel[p.status]}</small></span></div>)}</div>}
+ </section>
+}
+ type NetworkData={code:string;visible:boolean;verified:number;active:number;history:string[]};
 type RankingData={performance:{name:string;score:number}[];network:{name:string;verified:number}[]};
 type NetworkResponse={live:boolean;network?:NetworkData;rankings?:RankingData;error?:string};
 function useNetwork(){

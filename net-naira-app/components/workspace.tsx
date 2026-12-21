@@ -1,5 +1,5 @@
 'use client';
-import {EditorialOverview,NetworkCentre,Rankings,Community} from './editorial';
+import {EditorialOverview,NetworkCentre,Rankings,Community,Memberships} from './editorial';
 import GuidedTour from './guided-tour';
 import College from './college';
 import {learningPaths,pathDescriptions,type LearningPath} from '../lib/learning-path';
@@ -77,7 +77,7 @@ function Overview({s}:{s:Session}){
 function Account({s,onPath}:{s:Session;onPath:(path:LearningPath)=>Promise<boolean>}){
  const [path,setPath]=useState<LearningPath>((learningPaths.find(x=>x===s.learningPath))||'Starter');
  const [message,setMessage]=useState(''),[saving,setSaving]=useState(false);
- return <><Panel title="Learning level"><form className="account-path-form" onSubmit={async e=>{e.preventDefault();setSaving(true);setMessage('');const ok=await onPath(path);setMessage(ok?'Learning level saved.':'Could not save your learning level. Please try again.');setSaving(false)}}>
+ return <><Memberships tier={s.tier}/><Panel title="Learning level"><form className="account-path-form" onSubmit={async e=>{e.preventDefault();setSaving(true);setMessage('');const ok=await onPath(path);setMessage(ok?'Learning level saved.':'Could not save your learning level. Please try again.');setSaving(false)}}>
  <p>Choose a learning starting point. All levels are free preferences and have no cash value.</p>
  <div className="path-picker">{learningPaths.map(x=><label key={x}><input type="radio" name="account_path" value={x} checked={path===x} onChange={()=>{setPath(x);setMessage('')}}/><span><strong>{x}</strong><small>{pathDescriptions[x]}</small></span></label>)}</div>
  <button className="primary-button" disabled={saving||path===s.learningPath} type="submit">{saving?'Saving…':'Save learning level'}</button>{message&&<p role="status">{message}</p>}
