@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
-export default function PaymentCheck({status,reference}:{status:string;reference?:string}){
- const [message,setMessage]=useState(status==='error'?'Checkout could not be started. Please try again or choose Starter.':status==='cancelled'?'Payment was cancelled. Choose a membership to continue.':status==='failed'?'Payment was unsuccessful. You can try again.':'Your payment is being checked.');
+export default function PaymentCheck({status,reference,reason}:{status:string;reference?:string;reason?:string}){
+ const [message,setMessage]=useState(status==='error'?(reason==='409'?'This membership is already included or your profile needs setup.':reason==='429'?'Too many pending payment attempts. Please wait before trying again.':'Checkout is temporarily unavailable. Please try again later or choose Starter.'):status==='cancelled'?'Payment was cancelled. Choose a membership to continue.':status==='failed'?'Payment was unsuccessful. You can try again.':'Your payment is being checked.');
  const [busy,setBusy]=useState(false);
  async function check(){
   if(!reference)return;setBusy(true);

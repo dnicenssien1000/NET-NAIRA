@@ -11,7 +11,6 @@ export default function OnboardingPicker(){
    <small>LEVEL 0{i+1}</small><strong>{p.name}</strong><b>{p.price}</b><span>{p.description}</span>
    <span className="onboarding-factor">{i+1}× learning points</span><small>100 base points → {(i+1)*100} points</small>
   </label>)}</div></fieldset>
-  <p className="onboarding-note">Points track learning activity and have no cash value. Paid memberships activate after Flutterwave verifies payment.</p>
   <button className="primary-button" disabled={!plan} type="submit">{!plan?'Select a membership to continue':plan==='Starter'?'Start with Starter':'Continue with '+plan}</button>
  </form>;
 }

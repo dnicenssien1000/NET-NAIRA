@@ -12,12 +12,15 @@ const FLW='https://api.flutterwave.com/v3';
 export const paymentsConfigured=()=>Boolean(live()&&process.env.FLW_SECRET_KEY&&process.env.SUPABASE_SERVICE_ROLE_KEY);
 
 // Service-role access is limited to the payment RPCs defined in migration 006.
+export function paymentServiceHeaders(key:string){
+  return {'Content-Type':'application/json',apikey:key,...(key.startsWith('sb_secret_')?{}:{Authorization:'Bearer '+key})};
+}
 async function rpc<T>(fn:string,body:unknown):Promise<T>{
   const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!key||!process.env.SUPABASE_URL)throw new Error('Payments backend is not configured');
   const r=await fetch(process.env.SUPABASE_URL.replace(/\/$/,'')+'/rest/v1/rpc/'+fn,{
     method:'POST',cache:'no-store',body:JSON.stringify(body),
-    headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'}
+    headers:paymentServiceHeaders(key)
   });
   if(!r.ok){const t=await r.text().catch(()=>'');throw new Error('rpc '+fn+' failed: '+t.slice(0,200))}
   const text=await r.text();return (text?JSON.parse(text):null) as T;
@@ -47,6 +50,7 @@ export async function startCheckout(user:{id:string;email?:string;user_metadata?
     if(m.includes('already included'))throw new CheckoutError('Your account already includes this plan',409);
     if(m.includes('Too many'))throw new CheckoutError('Too many pending payments. Please wait before trying again',429);
     if(m.includes('Enrolment'))throw new CheckoutError('Complete your enrolment before paying',409);
+    console.error('Payment database request failed. Check Admin > Payment setup.');
     throw new CheckoutError('Unable to start payment',500);
   }
   const name=typeof user.user_metadata?.display_name==='string'?user.user_metadata.display_name:'NET NAIRA participant';
