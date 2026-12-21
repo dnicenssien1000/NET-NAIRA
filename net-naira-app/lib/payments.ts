@@ -22,7 +22,7 @@ async function rpc<T>(fn:string,body:unknown):Promise<T>{
     method:'POST',cache:'no-store',body:JSON.stringify(body),
     headers:paymentServiceHeaders(key)
   });
-  if(!r.ok){const t=await r.text().catch(()=>'');throw new Error('rpc '+fn+' failed: '+t.slice(0,200))}
+  if(!r.ok){const t=await r.text().catch(()=>'');let code='';try{code=String(JSON.parse(t).code||'')}catch{};console.error('Payment RPC failed',{function:fn,status:r.status,code:code.slice(0,32)});throw new Error('rpc '+fn+' failed: '+t.slice(0,200))}
   const text=await r.text();return (text?JSON.parse(text):null) as T;
 }
 const logEvent=(txRef:string|null,source:'webhook'|'callback'|'poll'|'checkout',type:string,outcome:string,payload:unknown)=>
@@ -33,7 +33,7 @@ async function flw(path:string,init:RequestInit={}){
   const r=await fetch(FLW+path,{...init,cache:'no-store',signal:AbortSignal.timeout(15000),
     headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',...init.headers}});
   const json=await r.json().catch(()=>null) as {status?:string;message?:string;data?:Record<string,unknown>}|null;
-  return {ok:r.ok,json};
+  return {ok:r.ok,json,httpStatus:r.status};
 }
 
 export const appOrigin=(fallback:string)=>(process.env.APP_URL||fallback).replace(/\/$/,'');
@@ -54,16 +54,17 @@ export async function startCheckout(user:{id:string;email?:string;user_metadata?
     throw new CheckoutError('Unable to start payment',500);
   }
   const name=typeof user.user_metadata?.display_name==='string'?user.user_metadata.display_name:'NET NAIRA participant';
-  const {ok,json}=await flw('/payments',{method:'POST',body:JSON.stringify({
+  const {ok,json,httpStatus}=await flw('/payments',{method:'POST',body:JSON.stringify({
     tx_ref:txRef,amount:created.amount,currency:created.currency,
     redirect_url:appOrigin(origin)+'/payments/callback',
     payment_options:'card,banktransfer,ussd',
     customer:{email:user.email,name},
     customizations:{title:'NET NAIRA',description:plan+' membership - educational learning access'},
     meta:{user_id:user.id,plan}
-  })}).catch(()=>({ok:false,json:null}));
+  })}).catch(()=>({ok:false,json:null,httpStatus:0}));
   const link=json?.data?.link;
   if(!ok||json?.status!=='success'||typeof link!=='string'||!link.startsWith('https://')){
+    console.error('Flutterwave checkout creation failed',{httpStatus});
     await rpc('record_payment_result',{p_tx_ref:txRef,p_status:'failed',p_provider_id:null,p_provider_ref:null,p_amount:null,p_currency:null,p_method:null,p_reason:'Checkout could not be created'}).catch(()=>{});
     await logEvent(txRef,'checkout','create','error',{http_ok:ok,message:json?.message});
     throw new CheckoutError('Flutterwave checkout is unavailable. Please try again',502);
