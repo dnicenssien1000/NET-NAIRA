@@ -22,7 +22,7 @@ export default async function Auth({searchParams}:{searchParams:Promise<{mode?:s
    if(typeof candidate==='string')name=candidate.slice(0,60);
  }
  const entry=mode==='signup'||mode==='login';
- const errors:Record<string,string>={sso:'Google sign-in could not be completed. Please try again.',sso_config:'Account sign-in is temporarily unavailable.',sso_provider:'Google did not complete sign-in. Please try again.',sso_session:'Your sign-in session expired or could not be found. Start again in this browser.',sso_exchange:'Supabase could not complete the Google sign-in. Please start again.'};
+ const errors:Record<string,string>={setup_database:'Profile setup is temporarily unavailable. The administrator needs to finish the database setup.',setup_permissions:'Profile setup is temporarily unavailable. Please contact support.',session_expired:'Your session has expired. Please sign in again.',consent:'Please enter your name and confirm both boxes.',sso:'Google sign-in could not be completed. Please try again.',sso_config:'Account sign-in is temporarily unavailable.',sso_provider:'Google did not complete sign-in. Please try again.',sso_session:'Your sign-in session expired or could not be found. Start again in this browser.',sso_exchange:'Supabase could not complete the Google sign-in. Please start again.'};
  return <main className="auth-page">
   <header className="auth-header"><Link className="auth-brand" href="/"><Mark/><span>NET <b>NAIRA</b></span></Link><Link className="auth-home" href="/"><ArrowLeft size={16}/> Public site</Link></header>
   <div className="auth-layout">

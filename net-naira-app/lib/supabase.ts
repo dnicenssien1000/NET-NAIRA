@@ -27,9 +27,10 @@ export async function accessToken(refresh=false):Promise<string|undefined>{
 export async function currentUser(token?:string){
   if(!token)return null;const r=await supa('/auth/v1/user',{},token);return r.ok?await r.json() as {id:string;user_metadata?:Record<string,unknown>;app_metadata?:Record<string,unknown>}:null;
 }
+export class DatabaseError extends Error { constructor(public status:number,public code:string){super('Database request failed')} }
 export async function rest(path:string,token:string,body?:unknown){
   const r=await supa('/rest/v1/'+path,body===undefined?{}:{method:'POST',body:JSON.stringify(body)},token);
-  if(!r.ok)throw new Error('Database request failed');
+  if(!r.ok){let code='';try{const detail=await r.json();if(typeof detail.code==='string')code=detail.code}catch{};throw new DatabaseError(r.status,code)}
   const text=await r.text();return text?JSON.parse(text):null;
 }
 export async function enrol(token:string,name:string){

@@ -1,6 +1,6 @@
 'use server';
 import {redirect} from 'next/navigation';
-import {accessToken,authCall,clearTokens,enrol,live,rest,storeTokens,supa} from '../../lib/supabase';
+import {accessToken,authCall,clearTokens,DatabaseError,enrol,live,rest,storeTokens,supa} from '../../lib/supabase';
 export async function authenticate(form:FormData){
   if(!live())redirect('/');
   const mode=String(form.get('mode')),email=String(form.get('email')||'').trim(),password=String(form.get('password')||''),name=String(form.get('name')||'').trim();
@@ -26,7 +26,16 @@ export async function authenticate(form:FormData){
       const token=await accessToken(true);if(!token||password.length<8)throw new Error();
       const r=await supa('/auth/v1/user',{method:'PUT',body:JSON.stringify({password})},token);if(!r.ok)throw new Error();
     }else throw new Error();
-  }catch{destination='/auth?mode='+encodeURIComponent(mode)+'&error=failed'}
+  }catch(error){
+    let reason='failed';
+    if(mode==='enrol'&&error instanceof DatabaseError){
+      if(['PGRST202','42P01','42883'].includes(error.code))reason='setup_database';
+      else if(error.status===401||['PGRST301','PGRST303'].includes(error.code))reason='session_expired';
+      else if(error.code==='42501'||error.status===403)reason='setup_permissions';
+      console.error('Enrolment database error',error.status,error.code);
+    }
+    destination='/auth?mode='+encodeURIComponent(mode)+'&error='+reason
+  }
   redirect(destination);
 }
 export async function signOut(){
