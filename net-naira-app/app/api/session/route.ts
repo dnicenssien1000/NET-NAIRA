@@ -1,6 +1,8 @@
-import {accessToken,clearTokens,currentUser,live,rest} from '../../../lib/supabase';
+import {sameOrigin} from '../../../lib/origin';
+import {accessToken,clearTokens,currentUser,live,rest,supa} from '../../../lib/supabase';
 import {type Session,scenarios} from '../../../lib/simulation';
 import {headers} from 'next/headers';
+import {validLearningPath} from '../../../lib/learning-path';
 export const dynamic='force-dynamic';
 async function tokenForRequest(){
   let token=await accessToken(true);
@@ -16,7 +18,7 @@ async function load(token:string):Promise<Session|null>{
     rest('simulation_events?select=id,scenario_id,description,category,points,created_at&user_id=eq.'+uid+'&order=created_at.desc',token)
   ]);
   if(!profiles[0]||!accounts[0])return null;
-  return {name:profiles[0].display_name,created:accounts[0].created_at,consent:true,tier:accounts[0].tier_id,accountId:accounts[0].id,
+  return {name:profiles[0].display_name,created:accounts[0].created_at,consent:true,tier:accounts[0].tier_id,accountId:accounts[0].id,learningPath:validLearningPath(user.user_metadata?.learning_path)?user.user_metadata.learning_path:'Starter',
     responses:responses.map((r:{scenario_id:number;choice:number;created_at:string})=>({scenario:r.scenario_id,choice:r.choice,date:r.created_at})),
     events:events.map((e:{id:string;scenario_id:number;description:string;category:'Activity'|'Learning'|'System';points:number;created_at:string})=>({id:e.id,date:e.created_at,description:e.description,category:e.category,points:e.points,detail:scenarios[e.scenario_id]?.feedback||'Simulated learning event.'}))};
 }
@@ -28,7 +30,7 @@ export async function GET(){
 }
 export async function POST(request:Request){
   const h=await headers(),origin=h.get('origin');
-  if(!origin||origin!==new URL(request.url).origin)return Response.json({error:'Invalid origin'},{status:403});
+  if(!sameOrigin(origin,request.url))return Response.json({error:'Invalid origin'},{status:403});
   if(!live())return Response.json({error:'Backend not configured'},{status:503});
   try{const token=await tokenForRequest();if(!token)return Response.json({error:'Sign in required'},{status:401});
     const data=await request.json();
@@ -36,6 +38,9 @@ export async function POST(request:Request){
       await rest('rpc/complete_simulation',token,{p_scenario:data.scenario,p_choice:data.choice});
     }else if(data.action==='name'&&typeof data.name==='string'&&data.name.trim().length<=60&&data.name.trim().length>0){
       await rest('rpc/update_display_name',token,{p_name:data.name.trim()});
+    }else if(data.action==='learning_path'&&validLearningPath(data.path)){
+      const response=await supa('/auth/v1/user',{method:'PUT',body:JSON.stringify({data:{learning_path:data.path}})},token);
+      if(!response.ok)throw new Error('Preference update failed');
     }else return Response.json({error:'Invalid request'},{status:400});
     return Response.json({session:await load(token)});
   }catch{return Response.json({error:'Unable to save this change. It may already be recorded.'},{status:400})}

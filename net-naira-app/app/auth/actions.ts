@@ -1,15 +1,18 @@
 'use server';
 import {redirect} from 'next/navigation';
+import {validLearningPath} from '../../lib/learning-path';
 import {accessToken,authCall,clearTokens,DatabaseError,enrol,live,rest,storeTokens,supa} from '../../lib/supabase';
 export async function authenticate(form:FormData){
   if(!live())redirect('/');
   const mode=String(form.get('mode')),email=String(form.get('email')||'').trim(),password=String(form.get('password')||''),name=String(form.get('name')||'').trim();
   if(mode==='signup'&&(!name||name.length>60||form.get('consent')!=='on'||form.get('age')!=='on'))redirect('/auth?mode=signup&error=consent');
   if((mode==='signup'||mode==='login')&&(!email.includes('@')||password.length<8))redirect('/auth?mode='+mode+'&error=invalid');
+  const requestedPath=form.get('learning_path');
+  const learningPath=validLearningPath(requestedPath)?requestedPath:'Starter';
   let destination='/workspace/overview';
   try{
     if(mode==='signup'){
-      const data=await authCall('signup',{email,password,data:{display_name:name,pilot_consent:true,policy_version:'pilot-v1'}});
+      const data=await authCall('signup',{email,password,data:{display_name:name,pilot_consent:true,policy_version:'pilot-v1',learning_path:learningPath}});
       if(data.access_token){await storeTokens(data);await enrol(data.access_token,name)}else destination='/auth?mode=check';
     }else if(mode==='login'){
       const data=await authCall('token?grant_type=password',{email,password});await storeTokens(data);
@@ -18,7 +21,11 @@ export async function authenticate(form:FormData){
     }else if(mode==='enrol'){
       const token=await accessToken(true);if(!token)destination='/auth?mode=login';
       else if(!name||form.get('consent')!=='on'||form.get('age')!=='on')destination='/auth?mode=enrol&error=consent';
-      else await enrol(token,name);
+      else {
+        await enrol(token,name);
+        const preference=await supa('/auth/v1/user',{method:'PUT',body:JSON.stringify({data:{learning_path:learningPath}})},token);
+        if(!preference.ok)destination='/workspace/account?preference=unsaved';
+      }
     }else if(mode==='recover'){
       const callback=new URL('/auth/confirm',process.env.APP_URL||'http://localhost:3000'); const r=await supa('/auth/v1/recover?redirect_to='+encodeURIComponent(callback.toString()),{method:'POST',body:JSON.stringify({email})});if(!r.ok)throw new Error();
       destination='/auth?mode=recovered';

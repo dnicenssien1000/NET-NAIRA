@@ -3,6 +3,7 @@ import {redirect} from 'next/navigation';
 import {ArrowLeft,ArrowRight,LockKeyhole} from 'lucide-react';
 import {accessToken,currentUser,live,supa} from '../../lib/supabase';
 import {authenticate} from './actions';
+import {learningPaths,pathDescriptions,validLearningPath} from '../../lib/learning-path';
 export const dynamic='force-dynamic';
 function Mark(){return <svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><path d="M5 30V6l26 24V6M5 18h13l13-12" stroke="currentColor" strokeWidth="2.7"/>{[[5,6],[5,18],[5,30],[18,18],[31,6],[31,30]].map(([x,y])=><circle key={x+','+y} cx={x} cy={y} r="2.7" fill="currentColor"/>)}</svg>}
 function GoogleMark(){return <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M43.61 24.46c0-1.36-.12-2.64-.35-3.91H24v7.41h11.02a9.4 9.4 0 0 1-4.08 6.17v5.12h6.61c3.87-3.56 6.06-8.8 6.06-14.79Z"/><path fill="#34A853" d="M24 44c5.52 0 10.15-1.83 13.55-4.95l-6.61-5.12c-1.83 1.23-4.17 1.97-6.94 1.97-5.34 0-9.87-3.61-11.49-8.47H5.69v5.28C9.07 39.4 15.99 44 24 44Z"/><path fill="#FBBC05" d="M12.51 27.43a12 12 0 0 1 0-7.86v-5.28H5.69a20 20 0 0 0 0 18.42l6.82-5.28Z"/><path fill="#EA4335" d="M24 11c3.03 0 5.7 1.04 7.84 3.08l5.87-5.87C34.13 4.88 29.51 3 24 3 15.99 3 9.07 7.6 5.69 14.29l6.82 5.28C14.13 14.61 18.66 11 24 11Z"/></svg>}
@@ -10,14 +11,16 @@ async function googleEnabled(){
  if(!live())return false;
  try{const r=await supa('/auth/v1/settings',{signal:AbortSignal.timeout(3500)});if(!r.ok)return false;const settings=await r.json();return settings.external?.google===true}catch{return false}
 }
-export default async function Auth({searchParams}:{searchParams:Promise<{mode?:string;error?:string}>}){
+export default async function Auth({searchParams}:{searchParams:Promise<{mode?:string;error?:string;level?:string}>}){
  const q=await searchParams,mode=['signup','login','recover','reset','enrol','check','recovered'].includes(q.mode||'')?q.mode!:'login';
  const titles:Record<string,string>={signup:'Create your profile',login:'Welcome back',recover:'Reset your password',reset:'Choose a new password',enrol:'Complete your profile',check:'Check your email',recovered:'Check your email'};
  const descriptions:Record<string,string>={signup:'Start your financial-awareness learning journey.',login:'Sign in to continue your learning journey.',recover:'Enter your email to request a password reset.',reset:'Set a new password for your account.',enrol:'Tell us a little about yourself to finish setting up.',check:'Follow the confirmation link in your email to continue.',recovered:'If the address is eligible, follow the reset link in your email.'};
  const google=await googleEnabled();
  let name='';
+ let initialPath:typeof learningPaths[number]|''=mode==='signup'&&validLearningPath(q.level)?q.level:'';
  if(mode==='enrol'&&live()){
    const user=await currentUser(await accessToken());if(!user)redirect('/auth?mode=login');
+   if(validLearningPath(user.user_metadata?.learning_path))initialPath=user.user_metadata.learning_path;
    const candidate=user.user_metadata?.full_name||user.user_metadata?.name||user.user_metadata?.display_name;
    if(typeof candidate==='string')name=candidate.slice(0,60);
  }
@@ -44,6 +47,7 @@ export default async function Auth({searchParams}:{searchParams:Promise<{mode?:s
       {['signup','enrol'].includes(mode)&&<label>Display name<input name="name" required maxLength={60} defaultValue={name} autoComplete="nickname" placeholder="Your name"/></label>}
       {['signup','login','recover'].includes(mode)&&<label>Email address<input name="email" type="email" required autoComplete="email" placeholder="you@example.com"/></label>}
       {['signup','login','reset'].includes(mode)&&<label>Password<input name="password" type="password" required minLength={8} autoComplete={mode==='login'?'current-password':'new-password'} placeholder="At least 8 characters"/></label>}
+      {['signup','enrol'].includes(mode)&&<fieldset className="path-picker"><legend>Learning level <small>Optional</small></legend><p>Choose a starting point. You can change it in My Account.</p>{learningPaths.map(path=><label key={path}><input type="radio" name="learning_path" value={path} defaultChecked={path===initialPath}/><span><strong>{path}</strong><small>{pathDescriptions[path]}</small></span></label>)}<label><input type="radio" name="learning_path" value="" defaultChecked={initialPath===''}/><span><strong>Decide later</strong><small>Start with Starter and change it in My Account.</small></span></label></fieldset>}
       {['signup','enrol'].includes(mode)&&<div className="auth-consents">
        <label className="auth-check"><input type="checkbox" name="age" required/><span>I am 18 or older.</span></label>
        <label className="auth-check"><input type="checkbox" name="consent" required/><span>I’m ready to upgrade my financial awareness via educational simulation.</span></label>

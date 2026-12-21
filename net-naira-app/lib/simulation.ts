@@ -1,6 +1,6 @@
 export type EventRecord={id:string;date:string;description:string;category:'Activity'|'Learning'|'System';points:number;detail:string};
 export type ResponseRecord={scenario:number;choice:number;date:string};
-export type Session={name:string;created:string;responses:ResponseRecord[];events:EventRecord[];consent:boolean;tier?:string;accountId?:string};
+export type Session={name:string;created:string;responses:ResponseRecord[];events:EventRecord[];consent:boolean;tier?:string;accountId?:string;learningPath?:string};
 export const scenarios=[
   {title:'Attractive claims',topic:'Unrealistic returns',intro:'A fictional online offer promises unusually high returns over a short period.',claim:'The offer says every participant will receive the same large return.',options:['Accept the claim at face value','Ask how the returns are generated','Share the claim immediately'],best:1,feedback:'Guaranteed high returns deserve scrutiny. Ask for an explanation of the underlying activity and its risks.'},
   {title:'Social proof',topic:'Suspicious evidence',intro:'A group chat shares screenshots that appear to show successful payouts.',claim:'Several accounts repeat the same enthusiastic recommendation.',options:['Treat screenshots as independent proof','Look for independent verification','Forward the screenshots'],best:1,feedback:'Screenshots and repeated praise can be misleading. Look for independent, verifiable evidence.'},

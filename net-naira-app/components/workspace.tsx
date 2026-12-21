@@ -1,7 +1,8 @@
 'use client';
-import {EditorialOverview,NetworkCentre,Rankings,Community,Memberships} from './editorial';
+import {EditorialOverview,NetworkCentre,Rankings,Community} from './editorial';
 import GuidedTour from './guided-tour';
 import College from './college';
+import {learningPaths,pathDescriptions,type LearningPath} from '../lib/learning-path';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import Link from 'next/link';
 import {useRouter} from 'next/navigation';
@@ -73,7 +74,15 @@ function Overview({s}:{s:Session}){
     <div className="context-line"><Clock size={15}/> {s.events[0]?'Last activity '+formatDate(s.events[0].date):'No activity recorded yet'}</div>
   </>
 }
-function Account({s}:{s:Session}){return <><Memberships/><Panel title="Account details" action={<Badge>Active</Badge>}><dl className="detail-list account-details"><div><dt>Participant</dt><dd>{s.name}</dd></div><div><dt>Simulation ID</dt><dd>{s.accountId||'NN-LOCAL-001'}</dd></div><div><dt>Account tier</dt><dd>{s.tier||'Starter'} · {({Starter:1,Standard:2,Premium:3} as Record<string,number>)[s.tier||'Starter']||1}×</dd></div><div><dt>Fictional balance</dt><dd>{points(balance(s))}</dd></div><div><dt>Created</dt><dd>{formatDate(s.created)}</dd></div></dl></Panel><Panel title="Account history"><ActivityTable events={s.events} compact/></Panel></>}
+function Account({s,onPath}:{s:Session;onPath:(path:LearningPath)=>Promise<boolean>}){
+ const [path,setPath]=useState<LearningPath>((learningPaths.find(x=>x===s.learningPath))||'Starter');
+ const [message,setMessage]=useState(''),[saving,setSaving]=useState(false);
+ return <><Panel title="Learning level"><form className="account-path-form" onSubmit={async e=>{e.preventDefault();setSaving(true);setMessage('');const ok=await onPath(path);setMessage(ok?'Learning level saved.':'Could not save your learning level. Please try again.');setSaving(false)}}>
+ <p>Choose a learning starting point. All levels are free preferences and have no cash value.</p>
+ <div className="path-picker">{learningPaths.map(x=><label key={x}><input type="radio" name="account_path" value={x} checked={path===x} onChange={()=>{setPath(x);setMessage('')}}/><span><strong>{x}</strong><small>{pathDescriptions[x]}</small></span></label>)}</div>
+ <button className="primary-button" disabled={saving||path===s.learningPath} type="submit">{saving?'Saving…':'Save learning level'}</button>{message&&<p role="status">{message}</p>}
+ </form></Panel><Panel title="Account details" action={<Badge>Active</Badge>}><dl className="detail-list account-details"><div><dt>Participant</dt><dd>{s.name}</dd></div><div><dt>Simulation ID</dt><dd>{s.accountId||'NN-LOCAL-001'}</dd></div><div><dt>Learning level</dt><dd>{s.learningPath||'Starter'}</dd></div><div><dt>Fictional balance</dt><dd>{points(balance(s))}</dd></div><div><dt>Created</dt><dd>{formatDate(s.created)}</dd></div></dl></Panel><Panel title="Account history"><ActivityTable events={s.events} compact/></Panel></>
+}
 function ScenarioRoom({s,onComplete}:{s:Session;onComplete:(i:number,c:number)=>void}){
   const [index,setIndex]=useState(()=>{const next=scenarios.findIndex((_,i)=>!s.responses.some(r=>r.scenario===i));return next<0?0:next}),[choice,setChoice]=useState<number|null>(null);
   const [enabled,setEnabled]=useState([true,true,true,true]);
@@ -92,7 +101,7 @@ function ScenarioRoom({s,onComplete}:{s:Session;onComplete:(i:number,c:number)=>
     </div></Panel></div>
 }
 const lessons=[['How to Identify Unrealistic Financial Promises','A promise of high, consistent returns deserves careful examination. Ask how the returns are generated and whether losses are possible.'],['Why Referral-Based Financial Models Need Scrutiny','When rewards depend on recruitment, consider whether the underlying activity creates value and who bears the risk.'],['Understanding Compound Growth','Compound growth occurs when growth is applied to both an original amount and accumulated growth. Actual investment returns vary and losses are possible.'],['The Psychology of Financial Urgency','Time pressure can discourage careful research. Pause, verify claims independently and review the terms before making a decision.'],['How to Evaluate Online Financial Platforms','Check the provider’s identity, independent information, fees and exit conditions. Screenshots and testimonials alone cannot establish legitimacy.']];
-function Learn(){return <Panel title="Learning modules"><div className="lesson-list">{lessons.map(([title,text],i)=><details key={title}><summary><span className="scenario-index">0{i+1}</span>{title}<ChevronDown size={17}/></summary><p>{text}</p></details>)}</div></Panel>}
+function Learn({s}:{s:Session}){return <Panel title="Learning modules"><div className="learning-recommendation"><strong>Recommended for {s.learningPath||'Starter'}</strong><p>{s.learningPath==='Premium'?'Start with compound growth and independent platform evaluation.':s.learningPath==='Standard'?'Start with referral models and the psychology of urgency.':'Start with identifying unrealistic financial promises.'}</p></div><div className="lesson-list">{lessons.map(([title,text],i)=><details key={title}><summary><span className="scenario-index">0{i+1}</span>{title}<ChevronDown size={17}/></summary><p>{text}</p></details>)}</div></Panel>}
 function Report({s}:{s:Session}){const n=s.responses.length,correct=recognised(s);return <><div className="summary-grid"><Panel title="Risk recognition"><div className="summary-body"><div className="balance-value">{n?Math.round(correct/n*100)+'%':'—'}</div><p className="muted-label">{correct} of {n} decisions identified the warning sign.</p></div></Panel><Panel title="Scenario completion"><div className="summary-body"><div className="progress-number">{n}<span> / {scenarios.length}</span></div><Progress value={n/scenarios.length*100}/></div></Panel></div>
   <Panel title="Decision patterns"><div className="report-list">{scenarios.map((sc,i)=>{const r=s.responses.find(x=>x.scenario===i);return <div key={sc.title}><span>{sc.title}</span><span className="category-badge">{!r?'Pending':r.choice===sc.best?'Recognised':'Reviewed'}</span></div>})}</div></Panel><p className="context-line">These results describe practice decisions and are not a financial assessment.</p></>}
 function SettingsPage({s,onSave,onReset,live}:{s:Session;onSave:(name:string)=>void;onReset:()=>void;live:boolean}){
@@ -120,12 +129,12 @@ export default function Workspace({section}:{section:string}){
     initialise();return()=>{cancelled=true};
   },[router]);
   function persist(s:Session){setSession(s);try{localStorage.setItem(storageKey,JSON.stringify(s));setError('')}catch{setError('Browser storage is unavailable. Changes will last only for this visit.')}};
-  async function change(action:{action:'complete';scenario:number;choice:number}|{action:'name';name:string}){
-    if(!session||busy)return;
-    if(!online){persist(action.action==='complete'?completeScenario(session,action.scenario,action.choice):{...session,name:action.name});return}
+  async function change(action:{action:'complete';scenario:number;choice:number}|{action:'name';name:string}|{action:'learning_path';path:LearningPath}):Promise<boolean>{
+    if(!session||busy)return false;
+    if(!online){persist(action.action==='complete'?completeScenario(session,action.scenario,action.choice):action.action==='name'?{...session,name:action.name}:{...session,learningPath:action.path});return true}
     setBusy(true);setError('');
-    try{const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)});const data=await r.json();if(!r.ok||!data.session)throw new Error(data.error);setSession(data.session)}
-    catch{setError('Could not save this change. Please try again.')}finally{setBusy(false)}
+    try{const r=await fetch('/api/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)});const data=await r.json();if(!r.ok||!data.session)throw new Error(data.error);setSession(data.session);return true}
+    catch{setError('Could not save this change. Please try again.');return false}finally{setBusy(false)}
   }
   if(!session)return <div className="loading-state">Loading workspace…</div>;
   const s=session;
@@ -133,11 +142,11 @@ export default function Workspace({section}:{section:string}){
   if(section==='overview')content=<EditorialOverview s={s}/>;
   else if(section==='rankings')content=<Rankings s={s}/>;
   else if(section==='community')content=<Community/>;
-  else if(section==='account')content=<Account s={s}/>;
+  else if(section==='account')content=<Account s={s} onPath={path=>change({action:'learning_path',path})}/>;
   else if(section==='activity')content=<Panel title="Activity history"><ActivityTable events={s.events}/></Panel>;
   else if(section==='scenarios')content=<ScenarioRoom s={s} onComplete={(i,c)=>{void change({action:'complete',scenario:i,choice:c})}}/>;
   else if(section==='reports')content=<Report s={s}/>;
-  else if(section==='learn')content=<Learn/>;
+  else if(section==='learn')content=<Learn s={s}/>;
   else if(section==='college')content=<College/>;
   else if(section==='settings')content=<SettingsPage s={s} live={online} onSave={name=>{void change({action:'name',name})}} onReset={()=>{localStorage.removeItem(storageKey);setSession(newSession());router.push('/')}}/>;
   else if(section==='referrals')content=<NetworkCentre s={s}/>;

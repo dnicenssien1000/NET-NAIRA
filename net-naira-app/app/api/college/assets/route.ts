@@ -1,3 +1,4 @@
+import {sameOrigin} from '../../../../lib/origin';
 import {headers} from 'next/headers';
 import {accessToken,currentUser,live,supa} from '../../../../lib/supabase';
 export const dynamic='force-dynamic';
@@ -11,7 +12,7 @@ function format(bytes:Buffer):[string,string]|null{
  return null;
 }
 export async function POST(req:Request){
- const h=await headers();if(h.get('origin')!==new URL(req.url).origin)return Response.json({error:'Invalid origin'},{status:403});
+ const h=await headers();if(!sameOrigin(h.get('origin'),req.url))return Response.json({error:'Invalid origin'},{status:403});
  if(!live())return Response.json({error:'Storage not configured'},{status:503});
  try{
   const token=await accessToken(),user=await currentUser(token);

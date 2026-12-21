@@ -1,3 +1,4 @@
+import {sameOrigin} from '../../../lib/origin';
 import {headers} from 'next/headers';
 import {accessToken,currentUser,live,rest} from '../../../lib/supabase';
 export const dynamic='force-dynamic';
@@ -17,7 +18,7 @@ export async function GET(){
  }catch{return Response.json({error:'Course catalogue unavailable. Check migration 004.'},{status:503})}
 }
 export async function POST(req:Request){
- const h=await headers();if(h.get('origin')!==new URL(req.url).origin)return Response.json({error:'Invalid origin'},{status:403});
+ const h=await headers();if(!sameOrigin(h.get('origin'),req.url))return Response.json({error:'Invalid origin'},{status:403});
  if(!live())return Response.json({error:'Database not configured'},{status:503});
  try{
   const token=await accessToken(),user=await currentUser(token);

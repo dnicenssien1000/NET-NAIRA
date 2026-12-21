@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 const here=path.dirname(fileURLToPath(import.meta.url));
 const app=path.resolve(here,'..'),src=path.resolve(app,'../net-naira-prototype'),dest=path.join(app,'public/landing');
 await mkdir(dest,{recursive:true});
-for(const file of ['index.html','net-naija-updated.html','style.css','redesign.css','landing.css','landing.js'])await copyFile(path.join(src,file),path.join(dest,file));
+for(const file of ['index.html','net-naija-updated.html','style.css','redesign.css','landing.css','landing.js','theme.css','theme.js'])await copyFile(path.join(src,file),path.join(dest,file));
 await cp(path.join(src,'images'),path.join(dest,'images'),{recursive:true});
 let js=await readFile(path.join(dest,'landing.js'),'utf8');
 js=js.replace('function join(login){',`async function join(login){

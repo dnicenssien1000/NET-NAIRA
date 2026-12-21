@@ -1,38 +1,33 @@
 'use client';
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import Link from 'next/link';
 import {ArrowRight,Copy,Check} from 'lucide-react';
 import {type Session,scenarios,recognised,balance,formatDate} from '../lib/simulation';
 const milestones=[[3,'Network Starter'],[5,'Community Builder'],[10,'Growth Contributor'],[20,'Network Leader'],[50,'NET NAIRA Ambassador']] as const;
-const factors:Record<string,number>={Starter:1,Standard:2,Premium:3};
 function AnimatedPoints({value}:{value:number}){
- const [display,setDisplay]=useState(value);
+ const [display,setDisplay]=useState(value),previous=useRef(value);
  useEffect(()=>{
-   const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
-   if(motion.matches){setDisplay(value);return}
-   let frame=0;const start=performance.now();
-   function tick(now:number){
-     const t=Math.min(1,(now-start)/550);
-     setDisplay(Math.round(value*(1-Math.pow(1-t,3))));
-     if(t<1)frame=requestAnimationFrame(tick);
-   }
-   frame=requestAnimationFrame(tick);
-   return()=>cancelAnimationFrame(frame);
+  const from=previous.current;previous.current=value;
+  if(from===value||window.matchMedia('(prefers-reduced-motion: reduce)').matches){setDisplay(value);return}
+  let frame=0;const start=performance.now();
+  function tick(now:number){
+   const t=Math.min(1,(now-start)/300);
+   setDisplay(Math.round(from+(value-from)*(1-Math.pow(1-t,3))));
+   if(t<1)frame=requestAnimationFrame(tick);
+  }
+  frame=requestAnimationFrame(tick);return()=>cancelAnimationFrame(frame);
  },[value]);
  return <span aria-label={value.toLocaleString('en-GB')}>{display.toLocaleString('en-GB')}</span>
 }
 export function EditorialOverview({s}:{s:Session}){
  const done=s.responses.length,pct=Math.round(done/scenarios.length*100),next=scenarios.findIndex((_,i)=>!s.responses.some(r=>r.scenario===i));
  return <div className="editorial-overview">
- <section className="account-feature"><div><div className="eyeline">01 / LEARNING ACCOUNT</div><h2><AnimatedPoints value={balance(s)}/> <small>pts</small></h2><p>Fictional learning points · No cash value</p><Link href="/workspace/account">View account <ArrowRight size={15}/></Link></div><div className="feature-grid-art" aria-hidden="true"/><div className="feature-meta"><span>{s.tier||'Starter'}</span><span>{factors[s.tier||'Starter']||1}× scoring factor</span></div></section>
+ <section className="account-feature"><div><div className="eyeline">01 / LEARNING ACCOUNT</div><h2><AnimatedPoints value={balance(s)}/> <small>pts</small></h2><p>Fictional learning points · No cash value</p><Link href="/workspace/account">View account <ArrowRight size={15}/></Link></div><div className="feature-grid-art" aria-hidden="true"/><div className="feature-meta"><span>{s.learningPath||'Starter'}</span><span>Learning level</span></div></section>
  <div className="editorial-pair"><section className="editorial-block"><span className="eyeline">02 / NETWORK</span><h2>Community progress</h2><p>Network recognition follows verified participation.</p><Link href="/workspace/referrals">Open Referral Centre <ArrowRight size={15}/></Link></section>
  <section className="editorial-block"><span className="eyeline">03 / PERFORMANCE</span><h2>{pct}% complete</h2><div className="progress-track"><span style={{width:pct+'%'}}/></div><p>{recognised(s)} warning signs recognised across {done} decisions.</p><Link href="/workspace/reports">View progress <ArrowRight size={15}/></Link></section></div>
  <section className="editorial-block continue-block"><span className="eyeline">04 / CONTINUE LEARNING</span><h2>{next<0?'Review your scenarios':scenarios[next].title}</h2><p>{next<0?'You have completed the available scenarios.':'Explore the evidence and record your decision.'}</p><Link href="/workspace/scenarios">Open Scenario Room <ArrowRight size={15}/></Link></section>
  <section className="editorial-block"><span className="eyeline">05 / RECENT ACTIVITY</span>{s.events.length?s.events.slice(0,4).map(e=><div className="editorial-row" key={e.id}><span>{e.description}<small>{formatDate(e.date)} · Fictional event</small></span><strong>+{e.points} pts</strong></div>):<p>No learning activity yet.</p>}<Link href="/workspace/activity">View activity ledger <ArrowRight size={15}/></Link></section>
  </div>
-}
-export function Memberships(){
- return <section className="editorial-block membership-block"><span className="eyeline">LEARNING ACCESS</span><h2>Membership levels</h2><div className="membership-grid">{[['Starter','Free','1×'],['Standard','₦2,500','2×'],['Premium','₦5,000','3×']].map(([name,price,factor])=><article key={name}><small>{factor} scoring factor</small><h3>{name}</h3><strong>{price}</strong></article>)}</div><p>Prices describe educational access. Scoring factors have no cash value. Paid activation is not configured.</p></section>
 }
 type NetworkData={code:string;visible:boolean;verified:number;active:number;history:string[]};
 type RankingData={performance:{name:string;score:number}[];network:{name:string;verified:number}[]};
