@@ -1,7 +1,7 @@
 'use client';
 import {useState} from 'react';
 export default function PaymentCheck({status,reference,reason}:{status:string;reference?:string;reason?:string}){
- const [message,setMessage]=useState(status==='error'?(reason==='409'?'This membership is already included or your profile needs setup.':reason==='429'?'Too many pending payment attempts. Please wait before trying again.':'Checkout is temporarily unavailable. Please try again later or choose Starter.'):status==='cancelled'?'Payment was cancelled. Choose a membership to continue.':status==='failed'?'Payment was unsuccessful. You can try again.':'Your payment is being checked.');
+ const [message,setMessage]=useState(status==='error'?(reason==='409'?'This membership is already included or your profile needs setup.':reason==='503'?'Payments are not configured on the server. Please contact support.':reason==='500'?'The payment database could not start checkout. Please contact support.':reason==='502'?'Flutterwave could not create checkout. Please contact support or try again.':reason==='400'?'An email address is required to pay.':reason==='429'?'Too many pending payment attempts. Please wait before trying again.':'Checkout is temporarily unavailable. Please try again later or choose Starter.'):status==='cancelled'?'Payment was cancelled. Choose a membership to continue.':status==='failed'?'Payment was unsuccessful. You can try again.':'Your payment is being checked.');
  const [busy,setBusy]=useState(false);
  async function check(){
   if(!reference)return;setBusy(true);
