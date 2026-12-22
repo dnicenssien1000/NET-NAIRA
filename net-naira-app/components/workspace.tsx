@@ -1,4 +1,5 @@
 'use client';
+import ProgramCountdown from './program-countdown';
 import {EditorialOverview,NetworkCentre,Rankings,Community,Memberships} from './editorial';
 import GuidedTour from './guided-tour';
 import College from './college';
@@ -39,7 +40,7 @@ function Shell({section,s,children}:{section:string;s:Session;children:React.Rea
       <div className="sidebar-bottom"><Link href="/workspace/settings" className="profile-link"><span className="avatar">{s.name.slice(0,1).toUpperCase()}</span><span><strong>{s.name}</strong><small>Learning workspace</small></span><ChevronDown size={15}/></Link></div>
     </aside>
     <div className="app-main"><header className="app-top"><button className="icon-button menu-toggle" onClick={()=>setOpen(true)} aria-label="Open navigation" aria-expanded={open}><Menu size={21}/></button><div className="breadcrumb"><span>Workspace</span><ChevronRight size={14}/><strong>{titles[section]}</strong></div><Link href="/" className="top-link">Public site <ArrowRight size={14}/></Link></header>
-      <div className="app-content">{section==='overview'&&<GuidedTour audience="participant" userKey={s.accountId||s.name}/>}<div className="disclosure"><ShieldCheck size={17}/><span>{disclosure}</span></div>{children}</div>
+      <div className="app-content"><ProgramCountdown/>{section==='overview'&&<GuidedTour audience="participant" userKey={s.accountId||s.name}/>}<div className="disclosure"><ShieldCheck size={17}/><span>{disclosure}</span></div>{children}</div>
     </div>
   </div>
 }
