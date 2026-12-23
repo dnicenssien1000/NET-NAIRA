@@ -1,8 +1,8 @@
 'use client';
 import {CourseGridSkeleton} from './skeletons';
- focused-workspace
+
 import {CourseArt,courseLevel} from './course-art';
-main
+
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {ArrowLeft,ArrowRight,Plus,Upload,BookOpen} from 'lucide-react';
