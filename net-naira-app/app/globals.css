@@ -254,3 +254,14 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
 
 .college-notice{animation:college-success .45s ease both}@keyframes college-success{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){.college-notice{animation:none}}
+
+/* NET NAIRA brand palette */
+:root{--accent:#008751;--accent-dark:#006b42}
+:root[data-theme=dark]{--accent:#52d69c;--accent-dark:#75e2af}
+.brand-logo{width:36px;height:36px;object-fit:cover;border-radius:9px}
+.module-cover{position:relative;isolation:isolate;display:flex;align-items:flex-end;justify-content:space-between;padding:16px;aspect-ratio:16/8;color:#fff;background:var(--cover);overflow:hidden}
+.module-group-0{--cover:#006b42}.module-group-1{--cover:#215a72}.module-group-2{--cover:#805419}.module-group-3{--cover:#3c507b}.module-group-4{--cover:#754366}
+.module-cover .cover-lines{position:absolute;z-index:-1;inset:-50% -25% -50% 35%;background:repeating-radial-gradient(ellipse at center,transparent 0 14px,#ffffff25 15px 17px,transparent 18px 28px);transform:rotate(-20deg)}
+.module-cover strong{font-size:clamp(40px,6vw,76px);line-height:.85;letter-spacing:-.07em}
+.cover-group,.cover-brand{position:absolute;top:14px;left:16px;font-size:12px;font-weight:700;letter-spacing:.04em}
+.cover-brand{top:auto;left:auto;right:16px;bottom:14px;font-size:10px}

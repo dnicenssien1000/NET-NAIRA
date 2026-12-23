@@ -2,6 +2,7 @@
 import {CourseGridSkeleton} from './skeletons';
 
 import {CourseArt,courseLevel} from './course-art';
+import {moduleDescription} from '../lib/module-presentation';
 
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
@@ -73,7 +74,7 @@ export default function College({management=false}:{management?:boolean}){
   <button className="ui-button" onClick={()=>setSelected(null)}><ArrowLeft size={15}/> All courses</button>
   <CourseArt title={course.title} cover={course.cover_path?asset(course.cover_path):undefined}/>
   <div className="course-progress"><span>Lesson progress</span><strong>{(()=>{const ls=data.lessons.filter(l=>l.course_id===course.id);return ls.length?Math.round(ls.filter(l=>done(l.id)).length/ls.length*100):0})()}%</strong><div className="progress-track"><span style={{width:(()=>{const ls=data.lessons.filter(l=>l.course_id===course.id);return ls.length?ls.filter(l=>done(l.id)).length/ls.length*100:0})()+'%'}}/></div></div>
-  <h2>{course.title}</h2><p>Instructor · {course.instructor}</p><p>{course.description}</p><h3>Learning objectives</h3><p>{course.objectives||'No objectives listed.'}</p>
+  <h2>{course.title}</h2><p>Instructor · {course.instructor}</p><p>{moduleDescription(course.title,course.description)}</p><h3>Learning objectives</h3><p>{course.objectives||'No objectives listed.'}</p>
   <h3>Requirements</h3><p>{course.requirements||'No prerequisites listed.'}</p>
   {!enrolled(course.id)?<button className="primary-button" disabled={busy} onClick={async()=>{if(await action({action:'enrol',id:course.id}))setNotice('Enrolled in this free course.')}}>Enrol free <ArrowRight size={15}/></button>:
    <><h3>Lessons</h3>{data.lessons.filter(l=>l.course_id===course.id).sort((a,b)=>(a.position||0)-(b.position||0)).map(l=><details className="course-lesson" key={l.id}><summary>{l.module_name} · {l.title} {done(l.id)&&'✓'}</summary><p className="lesson-body">{l.body}</p>
@@ -84,8 +85,8 @@ export default function College({management=false}:{management?:boolean}){
   <input aria-label="Search courses" placeholder="Search courses" value={query} onChange={e=>setQuery(e.target.value)}/>
   <select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{data.categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
   <div className="course-list">{data.courses.filter(c=>(management||c.status==='published')&&(!category||c.category_id===category)&&(c.title+' '+c.instructor).toLowerCase().includes(query.toLowerCase())).map(c=><article key={c.id}>
-    <CourseArt title={c.title} cover={c.cover_path?asset(c.cover_path):undefined}/><span className="eyeline">{data.categories.find(x=>x.id===c.category_id)?.name} · {management?c.status:courseLevel(c.description)}</span>
-    <h3>{c.title}</h3><p>{c.description.replace(/Proposed minimum membership: (Starter|Standard|Premium)\.?/,'').trim()}</p><small>{c.instructor}</small><button className="ui-button" onClick={()=>management?edit(c):setSelected(c.id!)}>{management?'Edit course':enrolled(c.id)?'Continue learning':'View course'} <ArrowRight size={15}/></button>
+    <CourseArt title={c.title} cover={c.cover_path?asset(c.cover_path):undefined}/><span className="eyeline">{data.categories.find(x=>x.id===c.category_id)?.name} · {management?c.status:courseLevel(c.description,c.title)}</span>
+    <h3>{c.title}</h3><p>{moduleDescription(c.title,c.description.replace(/Proposed minimum membership: (Starter|Standard|Premium)\.?/,'').trim())}</p><small>{c.instructor}</small><button className="ui-button" onClick={()=>management?edit(c):setSelected(c.id!)}>{management?'Edit course':enrolled(c.id)?'Continue learning':'View course'} <ArrowRight size={15}/></button>
   </article>)}</div>
   {!data.courses.filter(c=>(management||c.status==='published')&&(!category||c.category_id===category)&&(c.title+' '+c.instructor).toLowerCase().includes(query.toLowerCase())).length&&<p className="empty-state"><BookOpen size={20}/> No courses match this view.</p>}
  </>}

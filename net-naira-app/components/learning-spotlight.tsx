@@ -32,7 +32,7 @@ export default function LearningSpotlight({tier}:{tier?:string}){
   </section>
   {courses.length>0&&<section className="spotlight-recs"><div className="spotlight-heading"><h2>Explore courses</h2><Link href="/workspace/college">View all <ArrowRight size={15}/></Link></div>
    <div className="spotlight-grid">{courses.slice(0,3).map(c=><Link className="spotlight-course" href={'/workspace/college?course='+encodeURIComponent(c.id)} key={c.id}>
-    <CourseArt title={c.title}/><div><span className="eyeline">{courseLevel(c.description)}</span><h3>{c.title}</h3></div></Link>)}</div>
+    <CourseArt title={c.title}/><div><span className="eyeline">{courseLevel(c.description,c.title)}</span><h3>{c.title}</h3></div></Link>)}</div>
   </section>}
  </div>
 }
