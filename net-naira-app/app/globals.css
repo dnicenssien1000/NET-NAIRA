@@ -229,3 +229,28 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
 .onboarding-factor{font-weight:700;color:var(--accent-dark)}
 .onboarding-form button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:700px){.onboarding-cards{grid-template-columns:1fr}.onboarding-card{padding:16px}}
+
+.workspace-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 24px;border-bottom:1px solid var(--border,#8885)}
+.workspace-tabs a{padding:10px 14px;color:inherit;text-decoration:none;border-bottom:2px solid transparent}
+.workspace-tabs a[aria-current=page]{border-color:#008751;font-weight:700}
+.course-art{overflow:hidden;border-radius:10px;aspect-ratio:16/8;background:#10372d}
+.course-art img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .3s ease}
+.course-list article:hover .course-art img,.spotlight-course:hover img{transform:scale(1.035)}
+.course-progress,.spotlight-progress{display:grid;grid-template-columns:1fr auto;gap:8px;margin:16px 0;font-size:13px}
+.course-progress .progress-track,.spotlight-progress .progress-track{grid-column:1/-1}
+.progress-track>span{transition:width .55s ease}
+.learning-spotlight{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin:0 0 24px}
+.spotlight-card,.spotlight-course{border:1px solid #8884;border-radius:14px;padding:20px}
+.spotlight-card{background:linear-gradient(135deg,#00875114,transparent)}
+.spotlight-card h2{margin:10px 0}.spotlight-card p{margin:8px 0 16px}
+.spotlight-card .eyeline{display:flex;align-items:center;gap:6px}
+.spotlight-recs{grid-column:1/-1}.spotlight-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.spotlight-heading a{display:flex;align-items:center;gap:6px}
+.spotlight-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.spotlight-course{display:block;padding:8px;color:inherit;text-decoration:none;overflow:hidden}
+.spotlight-course>div:last-child{padding:10px}.spotlight-course h3{font-size:16px;margin:6px 0}
+@media(max-width:760px){.learning-spotlight,.spotlight-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.course-art img,.progress-track>span{transition:none}}
+
+.college-notice{animation:college-success .45s ease both}@keyframes college-success{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.college-notice{animation:none}}

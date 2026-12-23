@@ -1,5 +1,6 @@
 'use client';
 import ProgramCountdown from './program-countdown';
+import LearningSpotlight from './learning-spotlight';
 import {EditorialOverview,NetworkCentre,Rankings,Community,Memberships} from './editorial';
 import GuidedTour from './guided-tour';
 import College from './college';
@@ -12,12 +13,11 @@ import {LayoutDashboard,Wallet,ArrowLeftRight,BookOpen,Users,GraduationCap,Chart
 import {type Session,type EventRecord,scenarios,storageKey,disclosure,newSession,completeScenario,balance,recognised,formatDate,sampleSession} from '../lib/simulation';
 
 const groups=[
-  {label:'Your space',items:[['overview','Overview',LayoutDashboard],['account','My Account',Wallet],['activity','Activity',ArrowLeftRight]]},
-  {label:'The network',items:[['referrals','Referral Centre',Users],['rankings','Rankings',ChartNoAxesCombined],['community','Community',Users]]},
-  {label:'Experience',items:[['scenarios','Scenario Room',BookOpen],['learn','Knowledge Centre',GraduationCap],['college','College',GraduationCap],['reports','My Progress',ChartNoAxesCombined]]},
-  {label:'Account',items:[['settings','Settings',Settings],['help','Help and Support',CircleHelp]]}
+  {label:'Workspace',items:[['overview','Overview',LayoutDashboard],['college','College',GraduationCap],['scenarios','Scenario Room',BookOpen]]},
+  {label:'Network',items:[['referrals','Referrals',Users],['rankings','Rankings',ChartNoAxesCombined]]},
+  {label:'Account',items:[['settings','Profile',Settings],['help','Help',CircleHelp]]}
 ] as const;
-const titles:Record<string,string>={overview:'Overview',account:'My Account',activity:'Activity',scenarios:'Scenario Room',referrals:'Referral Centre',rankings:'Rankings',community:'Community',learn:'Knowledge Centre',college:'College',reports:'My Progress',settings:'Settings',help:'Help and Support'};
+const titles:Record<string,string>={overview:'Overview',account:'My Account',activity:'Activity',scenarios:'Scenario Room',referrals:'Referral Centre',rankings:'Rankings',community:'Community',learn:'Knowledge Centre',college:'College',reports:'My Progress',settings:'Profile',help:'Help and Support'};
 const intros:Record<string,string>={overview:'Your financial-awareness workspace.',account:'Your participant identity and learning access.',activity:'Your chronological learning ledger.',scenarios:'Evaluate evidence, make a decision and review the reasoning.',referrals:'Follow your community milestones and invitations.',rankings:'Learning performance and network participation, tracked separately.',community:'Explore community participation and recognition.',learn:'Explore financial concepts and develop better decision-making habits.',college:'Browse free educational courses and track your lessons.',reports:'Review your decisions and learning progress.',settings:'Manage your participant profile.',help:'Find guidance for using NET NAIRA.'};
 const sections=groups.flatMap(g=>g.items.map(i=>i[0]));
 const points=(n:number)=>new Intl.NumberFormat('en-GB').format(n)+' pts';
@@ -27,8 +27,10 @@ function Panel({title,action,children}:{title:string;action?:React.ReactNode;chi
 function Progress({value}:{value:number}){return <div className="progress-track" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100}><span style={{width:value+'%'}}/></div>}
 function Empty({title,children}:{title:string;children:React.ReactNode}){return <div className="empty-state"><FileText size={22}/><strong>{title}</strong><div>{children}</div></div>}
 function PageHeader({section,name}:{section:string;name:string}){return <div className="page-header"><div><div className="eyeline">NET NAIRA / {section==='overview'?'YOUR SPACE':titles[section].toUpperCase()}</div><h1>{section==='overview'?'Welcome, '+name+'.':titles[section]}</h1><p>{intros[section]}</p></div></div>}
+function WorkspaceTabs({section,items}:{section:string;items:string[][]}){return <nav className="workspace-tabs" aria-label="Section navigation">{items.map(([id,label])=><Link key={id} href={'/workspace/'+id} aria-current={section===id?'page':undefined}>{label}</Link>)}</nav>}
 function Shell({section,s,children}:{section:string;s:Session;children:React.ReactNode}){
   const [open,setOpen]=useState(false);
+  const navSection=['account','activity'].includes(section)?'settings':['community'].includes(section)?'rankings':['learn','reports'].includes(section)?'college':section;
   useEffect(()=>{setOpen(false)},[section]);
   useEffect(()=>{if(!open)return;const key=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(false)};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key)},[open]);
   return <div className="app-shell">
@@ -36,11 +38,14 @@ function Shell({section,s,children}:{section:string;s:Session;children:React.Rea
     <aside className={'app-sidebar '+(open?'is-open':'')}>
       <Link href="/workspace/overview" className="sidebar-brand"><Brand/></Link>
       <button className="sidebar-close icon-button" onClick={()=>setOpen(false)} aria-label="Close navigation"><X size={19}/></button>
-      <nav aria-label="Workspace navigation">{groups.map(g=><div className="nav-group" key={g.label}><div className="nav-label">{g.label}</div>{g.items.map(([id,label,Icon])=><Link key={id} href={'/workspace/'+id} aria-current={section===id?'page':undefined} className={'side-link '+(section===id?'selected':'')} onClick={()=>setOpen(false)}><Icon size={18} strokeWidth={1.7}/>{label}</Link>)}</div>)}</nav>
+      <nav aria-label="Workspace navigation">{groups.map(g=><div className="nav-group" key={g.label}><div className="nav-label">{g.label}</div>{g.items.map(([id,label,Icon])=><Link key={id} href={'/workspace/'+id} aria-current={navSection===id?'page':undefined} className={'side-link '+(navSection===id?'selected':'')} onClick={()=>setOpen(false)}><Icon size={18} strokeWidth={1.7}/>{label}</Link>)}</div>)}</nav>
       <div className="sidebar-bottom"><Link href="/workspace/settings" className="profile-link"><span className="avatar">{s.name.slice(0,1).toUpperCase()}</span><span><strong>{s.name}</strong><small>Learning workspace</small></span><ChevronDown size={15}/></Link></div>
     </aside>
-    <div className="app-main"><header className="app-top"><button className="icon-button menu-toggle" onClick={()=>setOpen(true)} aria-label="Open navigation" aria-expanded={open}><Menu size={21}/></button><div className="breadcrumb"><span>Workspace</span><ChevronRight size={14}/><strong>{titles[section]}</strong></div><Link href="/" className="top-link">Public site <ArrowRight size={14}/></Link></header>
-      <div className="app-content"><ProgramCountdown/>{section==='overview'&&<GuidedTour audience="participant" userKey={s.accountId||s.name}/>}<div className="disclosure"><ShieldCheck size={17}/><span>{disclosure}</span></div>{children}</div>
+    <div className="app-main"><header className="app-top"><button className="icon-button menu-toggle" onClick={()=>setOpen(true)} aria-label="Open navigation" aria-expanded={open}><Menu size={21}/></button><div className="breadcrumb"><span>Workspace</span><ChevronRight size={14}/><strong>{titles[section]}</strong></div><Link href="/workspace/settings" className="top-link"><span className="avatar">{s.name.slice(0,1).toUpperCase()}</span> Profile <ChevronDown size={15}/></Link></header>
+      <div className="app-content"><ProgramCountdown/>{section==='overview'&&<GuidedTour audience="participant" userKey={s.accountId||s.name}/>}<div className="disclosure"><ShieldCheck size={17}/><span>{disclosure}</span></div>{['settings','account','activity'].includes(section)&&<WorkspaceTabs section={section} items={[['settings','Profile'],['account','My Account'],['activity','Activity']]}/>}
+      {['rankings','community'].includes(section)&&<WorkspaceTabs section={section} items={[['rankings','Rankings'],['community','Community']]}/>}
+      {['college','learn','reports'].includes(section)&&<WorkspaceTabs section={section} items={[['college','Courses'],['learn','Knowledge Centre'],['reports','My Progress']]}/>}
+      {children}</div>
     </div>
   </div>
 }
@@ -141,7 +146,7 @@ export default function Workspace({section}:{section:string}){
   if(!session)return <div className="loading-state">Loading workspace…</div>;
   const s=session;
   let content:React.ReactNode;
-  if(section==='overview')content=<EditorialOverview s={s}/>;
+  if(section==='overview')content=<><LearningSpotlight tier={s.tier}/><EditorialOverview s={s}/></>;
   else if(section==='rankings')content=<Rankings s={s}/>;
   else if(section==='community')content=<Community/>;
   else if(section==='account')content=<Account s={s} onPath={path=>change({action:'learning_path',path})}/>;
@@ -152,7 +157,7 @@ export default function Workspace({section}:{section:string}){
   else if(section==='college')content=<College/>;
   else if(section==='settings')content=<SettingsPage s={s} live={online} onSave={name=>{void change({action:'name',name})}} onReset={()=>{localStorage.removeItem(storageKey);setSession(newSession());router.push('/')}}/>;
   else if(section==='referrals')content=<NetworkCentre s={s}/>;
-  else content=<Panel title="Workspace help"><div className="scenario-body"><h3>Getting started</h3><p>Use Scenarios to practise evaluating practice claims. Activity records and the learning report update after each decision.</p><p>{online?'Your activity is saved to your account.':'This preview stores data on this device. You can remove it in Settings.'}</p><div className="context-line"><Link className="ui-button" href="/workspace/overview?tour=1">Replay walkthrough</Link><Link className="ui-button" href="/workspace/settings"><Settings size={15}/> Open settings</Link><Link className="ui-button" href="/admin"><ShieldCheck size={15}/> Administrator access</Link></div></div></Panel>;
+  else content=<Panel title="Workspace help"><div className="scenario-body"><h3>Getting started</h3><p>Use Scenarios to practise evaluating practice claims. Activity records and the learning report update after each decision.</p><p>{online?'Your activity is saved to your account.':'This preview stores data on this device. You can remove it in Settings.'}</p><div className="context-line"><Link className="ui-button" href="/">Public site</Link><Link className="ui-button" href="/workspace/overview?tour=1">Replay walkthrough</Link><Link className="ui-button" href="/workspace/settings"><Settings size={15}/> Open settings</Link><Link className="ui-button" href="/admin"><ShieldCheck size={15}/> Administrator access</Link></div></div></Panel>;
   return <Shell section={section} s={s}><PageHeader section={section} name={s.name}/><div className="demo-label"><Info size={14}/> {online?'Financial awareness':'Local demonstration data'}</div>{busy&&<div className="demo-label" role="status">Saving…</div>}{error&&<div className="error-state" role="alert">{error}</div>}{content}</Shell>
 }
 

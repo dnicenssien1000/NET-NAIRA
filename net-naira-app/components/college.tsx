@@ -1,5 +1,8 @@
 'use client';
 import {CourseGridSkeleton} from './skeletons';
+ focused-workspace
+import {CourseArt,courseLevel} from './course-art';
+main
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {ArrowLeft,ArrowRight,Plus,Upload,BookOpen} from 'lucide-react';
@@ -18,7 +21,7 @@ export default function College({management=false}:{management?:boolean}){
    try{const r=await fetch('/api/college',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Catalogue unavailable');setData(d);setError('')}
    catch(e){setError(e instanceof Error?e.message:'Catalogue unavailable')}
  }
- useEffect(()=>{void load()},[]);
+ useEffect(()=>{const id=new URLSearchParams(window.location.search).get('course');if(id)setSelected(id);void load()},[]);
  async function action(body:unknown){
    setBusy(true);setError('');setNotice('');
    try{const r=await fetch('/api/college',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),d=await r.json();
@@ -44,7 +47,7 @@ export default function College({management=false}:{management?:boolean}){
  if(!data)return <section className="editorial-block"><h2>{error?'Course catalogue unavailable':'Loading College…'}</h2>{error&&<><p role="alert">{error}</p><button className="ui-button" onClick={()=>void load()}>Retry</button></>}</section>;
  if(management&&!data.admin)return <p role="alert">Administrator access required.</p>;
  return <div className="college-workspace">
- {error&&<p className="error-state" role="alert">{error}</p>}{notice&&<p className="saved-msg" role="status">{notice}</p>}
+ {error&&<p className="error-state" role="alert">{error}</p>}{notice&&<p className="saved-msg college-notice" role="status">{notice}</p>}
  {management&&editing?<form className="college-editor" onSubmit={async e=>{e.preventDefault();const result=await action({action:'save',course:editing,lessons});if(result){setEditing(null);setNotice('Course saved.')}}}>
   <button type="button" className="ui-button" onClick={()=>setEditing(null)}><ArrowLeft size={15}/> Course list</button>
   <h2>{editing.id?'Edit course':'Create course'}</h2>
@@ -65,23 +68,24 @@ export default function College({management=false}:{management?:boolean}){
    <div className="college-actions"><button type="button" className="ui-button" disabled={i===0} onClick={()=>move(i,-1)}>Move up</button><button type="button" className="ui-button" disabled={i===lessons.length-1} onClick={()=>move(i,1)}>Move down</button><button type="button" className="ui-button" onClick={()=>setLessons(ls=>ls.filter(x=>x.id!==l.id))}>Remove lesson</button></div>
   </fieldset>)}
   <div className="college-actions"><button type="button" className="ui-button" onClick={()=>setLessons([...lessons,blankLesson()])}><Plus size={15}/> Add lesson</button><button type="button" className="ui-button" onClick={()=>setPreview(!preview)}>{preview?'Hide preview':'Preview course'}</button><button className="primary-button" disabled={busy}>Save course</button></div>
-  {preview&&<section className="editorial-block"><span className="eyeline">UNSAVED PREVIEW</span><h2>{editing.title||'Untitled course'}</h2><p>{editing.instructor}</p><p>{editing.description}</p><h3>Lessons</h3>{lessons.map(l=><details className="course-lesson" key={l.id}><summary>{l.module_name} · {l.title||'Untitled lesson'}</summary><p className="lesson-body">{l.body}</p></details>)}</section>}
+  {preview&&<section className="editorial-block"><span className="eyeline">UNSAVED PREVIEW</span><h2>{editing.title||'Untitled course'}</h2><p>{editing.instructor}</p><p>{editing.description}</p><h3>Lessons</h3>{lessons.map(l=><details className="course-lesson" key={l.id}><summary>{l.module_name} · {l.title||'Untitled lesson'}</summary>{!l.body.startsWith('PDF: pdfs/')&&<p className="lesson-body">{l.body}</p>}</details>)}</section>}
  </form>:course&&!management?<section className="editorial-block">
   <button className="ui-button" onClick={()=>setSelected(null)}><ArrowLeft size={15}/> All courses</button>
-  {course.cover_path&&<img className="course-cover" src={asset(course.cover_path)} alt=""/>}
+  <CourseArt title={course.title} cover={course.cover_path?asset(course.cover_path):undefined}/>
+  <div className="course-progress"><span>Lesson progress</span><strong>{(()=>{const ls=data.lessons.filter(l=>l.course_id===course.id);return ls.length?Math.round(ls.filter(l=>done(l.id)).length/ls.length*100):0})()}%</strong><div className="progress-track"><span style={{width:(()=>{const ls=data.lessons.filter(l=>l.course_id===course.id);return ls.length?ls.filter(l=>done(l.id)).length/ls.length*100:0})()+'%'}}/></div></div>
   <h2>{course.title}</h2><p>Instructor · {course.instructor}</p><p>{course.description}</p><h3>Learning objectives</h3><p>{course.objectives||'No objectives listed.'}</p>
   <h3>Requirements</h3><p>{course.requirements||'No prerequisites listed.'}</p>
   {!enrolled(course.id)?<button className="primary-button" disabled={busy} onClick={async()=>{if(await action({action:'enrol',id:course.id}))setNotice('Enrolled in this free course.')}}>Enrol free <ArrowRight size={15}/></button>:
    <><h3>Lessons</h3>{data.lessons.filter(l=>l.course_id===course.id).sort((a,b)=>(a.position||0)-(b.position||0)).map(l=><details className="course-lesson" key={l.id}><summary>{l.module_name} · {l.title} {done(l.id)&&'✓'}</summary><p className="lesson-body">{l.body}</p>
     {l.resource_path&&<a className="sub-link" href={asset(l.resource_path)} target="_blank" rel="noreferrer">Open resource ↗</a>}
-    <button className="ui-button" disabled={busy||done(l.id)} onClick={async()=>{if(await action({action:'complete',id:l.id}))setNotice('Lesson marked complete.')}}>{done(l.id)?'Completed':'Mark complete'}</button></details>)}</>}
+    <button className="ui-button" disabled={busy||done(l.id)} onClick={async()=>{if(await action({action:'complete',id:l.id}))setNotice('✓ Lesson complete! Your progress has been updated.')}}>{done(l.id)?'Completed':'Mark complete'}</button></details>)}</>}
  </section>:<>
   <div className="college-actions">{management&&<button className="primary-button" onClick={()=>edit()}><Plus size={16}/> Create course</button>}
   <input aria-label="Search courses" placeholder="Search courses" value={query} onChange={e=>setQuery(e.target.value)}/>
   <select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{data.categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
   <div className="course-list">{data.courses.filter(c=>(management||c.status==='published')&&(!category||c.category_id===category)&&(c.title+' '+c.instructor).toLowerCase().includes(query.toLowerCase())).map(c=><article key={c.id}>
-    {c.cover_path&&<img className="course-cover" src={asset(c.cover_path)} alt=""/>}<span className="eyeline">{data.categories.find(x=>x.id===c.category_id)?.name} · {management?c.status:'Free'}</span>
-    <h3>{c.title}</h3><p>{c.description}</p><small>{c.instructor}</small><button className="ui-button" onClick={()=>management?edit(c):setSelected(c.id!)}>{management?'Edit course':enrolled(c.id)?'Resume learning':'View course'} <ArrowRight size={15}/></button>
+    <CourseArt title={c.title} cover={c.cover_path?asset(c.cover_path):undefined}/><span className="eyeline">{data.categories.find(x=>x.id===c.category_id)?.name} · {management?c.status:courseLevel(c.description)}</span>
+    <h3>{c.title}</h3><p>{c.description.replace(/Proposed minimum membership: (Starter|Standard|Premium)\.?/,'').trim()}</p><small>{c.instructor}</small><button className="ui-button" onClick={()=>management?edit(c):setSelected(c.id!)}>{management?'Edit course':enrolled(c.id)?'Continue learning':'View course'} <ArrowRight size={15}/></button>
   </article>)}</div>
   {!data.courses.filter(c=>(management||c.status==='published')&&(!category||c.category_id===category)&&(c.title+' '+c.instructor).toLowerCase().includes(query.toLowerCase())).length&&<p className="empty-state"><BookOpen size={20}/> No courses match this view.</p>}
  </>}
