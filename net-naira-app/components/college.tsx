@@ -1,4 +1,5 @@
 'use client';
+import BulkCourseImport from './bulk-course-import';
 import {CourseGridSkeleton} from './skeletons';
 
 import {CourseArt,courseLevel} from './course-art';
@@ -81,6 +82,7 @@ export default function College({management=false}:{management?:boolean}){
     {l.resource_path&&<a className="sub-link" href={asset(l.resource_path)} target="_blank" rel="noreferrer">Open resource ↗</a>}
     <button className="ui-button" disabled={busy||done(l.id)} onClick={async()=>{if(await action({action:'complete',id:l.id}))setNotice('✓ Lesson complete! Your progress has been updated.')}}>{done(l.id)?'Completed':'Mark complete'}</button></details>)}</>}
  </section>:<>
+  {management&&<BulkCourseImport courses={data.courses} lessons={data.lessons} onRefresh={load}/>}
   <div className="college-actions">{management&&<button className="primary-button" onClick={()=>edit()}><Plus size={16}/> Create course</button>}
   <input aria-label="Search courses" placeholder="Search courses" value={query} onChange={e=>setQuery(e.target.value)}/>
   <select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{data.categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
