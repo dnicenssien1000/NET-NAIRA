@@ -265,3 +265,13 @@ body{font-family:'Bai Jamjuree',system-ui,sans-serif;font-size:15px}
 .module-cover strong{font-size:clamp(40px,6vw,76px);line-height:.85;letter-spacing:-.07em}
 .cover-group,.cover-brand{position:absolute;top:14px;left:16px;font-size:12px;font-weight:700;letter-spacing:.04em}
 .cover-brand{top:auto;left:auto;right:16px;bottom:14px;font-size:10px}
+/* Keep cover labels inside a full-width card in both College and the dashboard. */
+.course-art{width:100%;min-width:0;flex:none;box-sizing:border-box;aspect-ratio:16/8}
+.course-art.module-cover{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto 1fr auto;align-items:center;justify-content:stretch;gap:6px 8px;min-height:136px;padding:14px 16px;isolation:isolate}
+.course-art.module-cover .cover-lines{z-index:0;pointer-events:none}
+.course-art.module-cover .cover-group,.course-art.module-cover .cover-brand,.course-art.module-cover strong{position:relative;z-index:1;inset:auto}
+.course-art.module-cover .cover-group{grid-column:1/-1;grid-row:1;font-size:12px;line-height:1.3;letter-spacing:.02em}
+.course-art.module-cover strong{grid-column:1/-1;grid-row:2;font-size:clamp(36px,4vw,56px);line-height:1;letter-spacing:-.05em;align-self:center}
+.course-art.module-cover .cover-brand{grid-column:2;grid-row:3;justify-self:end;font-size:10px;line-height:1.2;white-space:nowrap}
+.course-art:not(.module-cover) img{width:100%;height:100%;object-fit:cover}
+.course-list article>.course-art,.spotlight-course>.course-art,.editorial-block>.course-art{width:100%;align-self:stretch}
