@@ -32,3 +32,7 @@
  .site-header{gap:6px}.header-actions{gap:6px}
 }
 @media(max-width:370px){.header-actions .pill{display:none}}
+
+:root{--purple:#008751}
+:root[data-theme=dark]{--purple:#65dca2}
+:root[data-theme=dark] .pill.dark{background:#65dca2;border-color:#65dca2;color:#102a24}
