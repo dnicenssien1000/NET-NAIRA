@@ -1,0 +1,39 @@
+:root{--nn-green:#008751;--nn-bone:#e7e3dd;--nn-shine:#f6f4f0}
+:root[data-theme="dark"]{--nn-bone:#26332e;--nn-shine:#35453e}
+
+.nn-loader{display:grid;place-items:center;align-content:center;gap:14px;padding:40px 16px;font-weight:600}
+.nn-loader-full{min-height:100vh}
+.nn-mark-animated path{stroke-dasharray:1;animation:nn-draw 1.8s ease-in-out infinite}
+.nn-mark-animated circle{transform-box:fill-box;transform-origin:center;animation:nn-pop 1.8s ease-in-out infinite both}
+@keyframes nn-draw{0%{stroke-dashoffset:1}55%,85%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes nn-pop{0%{transform:scale(0)}18%{transform:scale(1.3)}28%,85%{transform:scale(1);opacity:1}100%{transform:scale(1);opacity:0}}
+
+.nn-spinner{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:nn-spin .7s linear infinite}
+@keyframes nn-spin{to{transform:rotate(360deg)}}
+
+.nn-bone{display:block;max-width:100%;border-radius:6px;background:linear-gradient(90deg,var(--nn-bone) 30%,var(--nn-shine) 50%,var(--nn-bone) 70%) 0 0/300% 100%;animation:nn-shimmer 1.4s linear infinite}
+.nn-block{width:100%;border-radius:10px}
+@keyframes nn-shimmer{from{background-position:100% 0}to{background-position:0 0}}
+.nn-stack{display:grid;gap:14px;padding:24px 0}
+.nn-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:20px;padding:20px 0}
+.nn-card{display:grid;gap:10px;align-content:start}
+.nn-row{display:flex;justify-content:space-between;gap:16px;padding:12px 0;border-bottom:1px solid var(--nn-bone)}
+.nn-pad{padding:24px}
+
+.nn-progress{position:fixed;top:0;left:0;height:3px;width:100%;z-index:100;background:var(--nn-green);transform-origin:left;animation:nn-progress 8s cubic-bezier(.1,.7,.2,1) forwards}
+@keyframes nn-progress{from{transform:scaleX(0)}to{transform:scaleX(.92)}}
+
+.nn-enter{animation:nn-fade .35s ease both}
+@keyframes nn-fade{from{opacity:0}}
+.course-list>article{animation:nn-rise .4s ease both;transition:transform .2s ease}
+.course-list>article:nth-child(2){animation-delay:.05s}.course-list>article:nth-child(3){animation-delay:.1s}.course-list>article:nth-child(n+4){animation-delay:.15s}
+@keyframes nn-rise{from{opacity:0;translate:0 10px}}
+.course-list>article:hover{transform:translateY(-3px)}
+.primary-button:active:not(:disabled),.ui-button:active:not(:disabled){transform:scale(.97)}
+.course-lesson[open]>*:not(summary){animation:nn-rise .25s ease both}
+
+@media (prefers-reduced-motion:reduce){
+ .nn-mark-animated path,.nn-mark-animated circle,.nn-bone,.nn-progress,.nn-enter,.course-list>article,.course-lesson[open]>*{animation:none}
+ .nn-spinner{animation-duration:2s}
+ .course-list>article:hover,.primary-button:active,.ui-button:active{transform:none}
+}

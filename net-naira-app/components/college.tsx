@@ -1,4 +1,5 @@
 'use client';
+import {CourseGridSkeleton} from './skeletons';
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
 import {ArrowLeft,ArrowRight,Plus,Upload,BookOpen} from 'lucide-react';
@@ -39,6 +40,7 @@ export default function College({management=false}:{management?:boolean}){
  const course=data?.courses.find(c=>c.id===selected);
  const enrolled=(id?:string)=>!!data?.enrolments.some(e=>e.course_id===id);
  const done=(id:string)=>!!data?.progress.some(p=>p.lesson_id===id);
+ if(!data&&!error)return <CourseGridSkeleton/>;
  if(!data)return <section className="editorial-block"><h2>{error?'Course catalogue unavailable':'Loading College…'}</h2>{error&&<><p role="alert">{error}</p><button className="ui-button" onClick={()=>void load()}>Retry</button></>}</section>;
  if(management&&!data.admin)return <p role="alert">Administrator access required.</p>;
  return <div className="college-workspace">
