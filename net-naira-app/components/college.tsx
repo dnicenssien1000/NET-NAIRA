@@ -3,7 +3,7 @@ import BulkCourseImport from './bulk-course-import';
 import {CourseGridSkeleton} from './skeletons';
 
 import {CourseArt,courseLevel} from './course-art';
-import {moduleDescription} from '../lib/module-presentation';
+import {moduleDescription,moduleNumber,moduleGroup,groups} from '../lib/module-presentation';
 
 import {useEffect,useState} from 'react';
 import Link from 'next/link';
@@ -18,6 +18,7 @@ export default function College({management=false}:{management?:boolean}){
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
  const [selected,setSelected]=useState<string|null>(null),[editing,setEditing]=useState<Course|null>(null),[lessons,setLessons]=useState<Lesson[]>([]);
  const [query,setQuery]=useState(''),[category,setCategory]=useState('');
+ const [order,setOrder]=useState<'asc'|'desc'|'az'>('asc');
  const [preview,setPreview]=useState(false);
  async function load(){
    try{const r=await fetch('/api/college',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.error||'Catalogue unavailable');setData(d);setError('')}
@@ -47,6 +48,19 @@ export default function College({management=false}:{management?:boolean}){
  const done=(id:string)=>!!data?.progress.some(p=>p.lesson_id===id);
  if(!data&&!error)return <CourseGridSkeleton/>;
  if(!data)return <section className="editorial-block"><h2>{error?'Course catalogue unavailable':'Loading College…'}</h2>{error&&<><p role="alert">{error}</p><button className="ui-button" onClick={()=>void load()}>Retry</button></>}</section>;
+ const availableCourses=data.courses.filter(c=>management||c.status==='published');
+ const topicGroups=groups.map((name,index)=>({name,index})).filter(g=>availableCourses.some(c=>{const n=moduleNumber(c.title);return n>0&&moduleGroup(n)===g.index}));
+ const otherCategories=data.categories.filter(cat=>availableCourses.some(c=>!moduleNumber(c.title)&&c.category_id===cat.id));
+ const visibleCourses=availableCourses.filter(c=>{
+  const n=moduleNumber(c.title);
+  const topicMatch=!category||(category.startsWith('group:')?n>0&&moduleGroup(n)===Number(category.slice(6)):c.category_id===category.slice(9));
+  return topicMatch&&(c.title+' '+c.instructor+' '+c.description).toLowerCase().includes(query.trim().toLowerCase());
+ }).sort((a,b)=>{
+  if(order==='az')return a.title.localeCompare(b.title,undefined,{numeric:true});
+  const an=moduleNumber(a.title),bn=moduleNumber(b.title);
+  if(!an||!bn)return an?-1:bn?1:a.title.localeCompare(b.title);
+  return (an-bn)*(order==='asc'?1:-1)||a.title.localeCompare(b.title);
+ });
  if(management&&!data.admin)return <p role="alert">Administrator access required.</p>;
  return <div className="college-workspace">
  {error&&<p className="error-state" role="alert">{error}</p>}{notice&&<p className="saved-msg college-notice" role="status">{notice}</p>}
@@ -85,12 +99,16 @@ export default function College({management=false}:{management?:boolean}){
   {management&&<BulkCourseImport courses={data.courses} lessons={data.lessons} onRefresh={load}/>}
   <div className="college-actions">{management&&<button className="primary-button" onClick={()=>edit()}><Plus size={16}/> Create course</button>}
   <input aria-label="Search courses" placeholder="Search courses" value={query} onChange={e=>setQuery(e.target.value)}/>
-  <select aria-label="Filter category" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All categories</option>{data.categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
-  <div className="course-list">{data.courses.filter(c=>(management||c.status==='published')&&(!category||c.category_id===category)&&(c.title+' '+c.instructor).toLowerCase().includes(query.toLowerCase())).map(c=><article key={c.id}>
+  <select aria-label="Filter learning topic" value={category} onChange={e=>setCategory(e.target.value)}><option value="">All topics</option>
+  {topicGroups.map(g=><option key={g.index} value={'group:'+g.index}>{g.name}</option>)}
+  {otherCategories.map(c=><option key={c.id} value={'category:'+c.id}>{c.name}</option>)}</select>
+  <select aria-label="Sort courses" value={order} onChange={e=>setOrder(e.target.value as typeof order)}><option value="asc">Module number 01–50</option><option value="desc">Module number 50–01</option><option value="az">Title A–Z</option></select>{(category||query)&&<button className="ui-button" onClick={()=>{setCategory('');setQuery('')}}>Clear filters</button>}</div>
+  <p className="course-result-count" role="status">{visibleCourses.length} courses shown</p>
+  <div className="course-list">{visibleCourses.map(c=><article key={c.id}>
     <CourseArt title={c.title} cover={c.cover_path?asset(c.cover_path):undefined}/><span className="eyeline">{data.categories.find(x=>x.id===c.category_id)?.name} · {management?c.status:courseLevel(c.description,c.title)}</span>
     <h3>{c.title}</h3><p>{moduleDescription(c.title,c.description.replace(/Proposed minimum membership: (Starter|Standard|Premium)\.?/,'').trim())}</p><small>{c.instructor}</small><button className="ui-button" onClick={()=>management?edit(c):setSelected(c.id!)}>{management?'Edit course':enrolled(c.id)?'Continue learning':'View course'} <ArrowRight size={15}/></button>
   </article>)}</div>
-  {!data.courses.filter(c=>(management||c.status==='published')&&(!category||c.category_id===category)&&(c.title+' '+c.instructor).toLowerCase().includes(query.toLowerCase())).length&&<p className="empty-state"><BookOpen size={20}/> No courses match this view.</p>}
+  {!visibleCourses.length&&<p className="empty-state"><BookOpen size={20}/> No courses match this view.</p>}
  </>}
  </div>
 }
